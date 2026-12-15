@@ -166,7 +166,7 @@ int title_run(const char *path) {
 }
 
 int title_install(File f, uint32_t length, Title *info, bool update, uint32_t save_bytes,
-                  const char product[16]) {
+                  const char product[16], const uint8_t expected[32]) {
     (void)save_bytes;
     (void)product;
     Result r = amInit();
@@ -191,6 +191,10 @@ int title_install(File f, uint32_t length, Title *info, bool update, uint32_t sa
         rc = m3_result(update ? AM_StartCiaInstallOverwrite(&dst, MEDIATYPE_SD)
                               : AM_StartCiaInstall(MEDIATYPE_SD, &dst));
     if (!rc) {
+        // Bind the AM stream to the bytes approved before opening the install
+        // handle, even if a different SD writer changes the staged file.
+        crypto_blake2b_ctx hash;
+        crypto_blake2b_init(&hash, 32);
         for (u32 off = 0; off < length;) {
             u32 n = length - off > M3_BLOCK ? M3_BLOCK : length - off;
             if (!m3_alive()) {
@@ -198,12 +202,18 @@ int title_install(File f, uint32_t length, Title *info, bool update, uint32_t sa
                 break;
             }
             rc = disk_read(f, off, m3_block, n);
-            if (!rc)
+            if (!rc) {
+                crypto_blake2b_update(&hash, m3_block, n);
                 rc = disk_write(dst, off, m3_block, n);
+            }
             if (rc)
                 break;
             off += n;
         }
+        uint8_t sent[32];
+        crypto_blake2b_final(&hash, sent);
+        if (!rc && crypto_verify32(sent, expected))
+            rc = INTEGRITY;
         // A launch or disconnect during a slow SD write must cancel the stream.
         uint64_t active;
         uint32_t pid;

@@ -93,6 +93,7 @@ SOURCE = [
     "tests/homebrew.json",
     "tests/test_actions.py",
     "tests/test_arm.py",
+    "tests/test_arm_link.py",
     "tests/test_clients.py",
     "tests/test_development.py",
     "tests/test_installer.py",

@@ -14,7 +14,7 @@ const uint64_t platform_ops = M3_OPS(PING, INPUT) | M3_OPS(LIST, REMOVE) |
 const uint8_t platform_id = ROSALINA;
 static MyThread worker;
 static u8 CTR_ALIGN(8) stack[0x5000];
-static volatile bool quitting, suspended, overlay, stopped;
+static volatile bool suspended, overlay, stopped;
 static volatile u32 last_ip, last_error;
 static bool hooked, home;
 static u32 checked_at;
@@ -66,7 +66,7 @@ bool platform_ready(void) {
     u32 chord = KEY_L | KEY_R | KEY_START | KEY_SELECT;
     if ((HID_PAD & chord) == chord)
         stopped = true;
-    if (quitting || suspended || overlay || stopped || preTerminationRequested || menuShouldExit)
+    if (suspended || overlay || stopped || preTerminationRequested || menuShouldExit)
         return false;
     u32 now = platform_ms();
     if (now - checked_at >= 40) {
@@ -230,8 +230,9 @@ static void run(void) {
         stopped = true;
         return;
     }
-    while (!quitting) {
-        svcSleepThread(1000000000LL);
+    // Wake immediately on Rosalina's sticky shutdown event, even while offline.
+    while (!stopped &&
+           R_DESCRIPTION(svcWaitSynchronization(preTerminationEvent, 1000000000LL)) == RD_TIMEOUT) {
         if (!isHidInitialized || !platform_ready() || !allowed() || !isServiceUsable("soc:U") ||
             !isServiceUsable("ps:ps"))
             continue;
@@ -246,8 +247,6 @@ static void run(void) {
             m3_sd_close();
         }
         crypto_wipe(&keys, sizeof keys);
-        if (stopped)
-            break;
     }
 }
 
@@ -265,9 +264,13 @@ void m3_overlay(bool visible) {
     overlay = visible;
 }
 void m3_stop(void) {
-    quitting = true;
+    if (!preTerminationRequested) {
+        menuShouldExit = true;
+        preTerminationRequested = true;
+        svcSignalEvent(preTerminationEvent);
+    }
     if (worker.handle)
-        MyThread_Join(&worker, 150000000LL);
+        MyThread_Join(&worker, 300000000LL);
 }
 void m3_menu(void) {
     do {

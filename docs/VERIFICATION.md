@@ -10,7 +10,7 @@ Use [the build procedure](BUILD.md) with the optional ARM tests enabled. Build a
 . build/toolchain.env
 make console
 .venv/bin/python -m pytest -q -W error::DeprecationWarning
-.venv/bin/python -m pytest -q tests/test_arm.py
+.venv/bin/python -m pytest -q tests/test_arm.py tests/test_arm_link.py
 ./scripts/sanitize.sh
 .venv/bin/python scripts/homebrew_check.py --fetch
 .venv/bin/python examples/simulator.py
@@ -31,9 +31,17 @@ make lint
 | Development | Host C SDK under the simulator, linked ARM sample with injected libctru HID values, pause/step/watchdog behavior, timed sampling, intentional test failure, artifacts, crash fixture and local symbol lookup against the built ARM ELF | Physical SD timing, real crash reports, exact ELF provenance and hardware performance |
 | Setup | Linux private venv install/update and temporary JSON/TOML registrations, PowerShell parser check under Linux | Native Windows installation, DPAPI, macOS installation and live third-party client registration |
 
-The suite has exercised 166 tests including 75 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
+The suite has exercised 184 tests including 93 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
 
 The Linux sanitizer pass uses GCC undefined behavior, strict bounds and object-size instrumentation. AddressSanitizer was unavailable on the development host. The ASan runtime failed before main even in a minimal control program with the host's preloaded libraries. No system loader changes were made. No ASan coverage is claimed.
+
+## SDK to ARM integration
+
+[The loopback integration test](../tests/test_arm_link.py) connects the Python SDK over TCP to the actual `m3_serve` entry point in each linked ARM ELF. It executes the release's miniSoc polling, send and receive wrappers. A simulated SOC service bridges both forms of IPC buffer to loopback and fragments large records. The test verifies encrypted authentication, both RGB screens, a timed chord, launch, restart, closure and input cleanup. It exercises a save-bearing non-project update twice per release, with and without adoption.
+
+For each run the simulated SD writer alters the staged CIA after preflight. The ARM service must cancel the AM stream, leave the original version and save intact, and allow a subsequent independently checked update. The client verifies its file backup, restores a changed file and checks the resulting bytes. A protected archive blocks removal. A separate removal with backup completes after the fixture clears its protection flag. The first 4 KiB of a 20 KiB test stack remain untouched in these paths.
+
+The socket bridge, simulated services and memory fixtures cannot establish timing, real IPC semantics, hardware stack usage, filesystem durability or AM's actual handling of a save. No console is contacted.
 
 ## Additional non-project CIA checks
 

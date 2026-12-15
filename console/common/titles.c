@@ -225,7 +225,7 @@ static int change(uint8_t op, uint8_t *p, size_t n, bool general, const uint8_t 
     if (!rc && (platform_status(&state) || state.title == info.title || !m3_alive()))
         rc = BUSY;
     if (!rc)
-        rc = title_install(file, size, &info, update, save, product);
+        rc = title_install(file, size, &info, update, save, product, actual);
     disk_close(file);
     if (rc)
         return rc;

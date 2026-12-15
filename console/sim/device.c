@@ -182,7 +182,11 @@ int title_product(uint64_t id, char code[16]) {
     return MISSING;
 }
 int title_install(File f, uint32_t length, Title *info, bool update, uint32_t save_bytes,
-                  const char product[16]) {
+                  const char product[16], const uint8_t expected[32]) {
+    uint8_t actual[32];
+    int rc = m3_stream_file(f, 0, length, actual);
+    if (rc || crypto_verify32(actual, expected))
+        return rc ? rc : INTEGRITY;
     if (!access(".fail-install", F_OK))
         return IO_ERROR;
 

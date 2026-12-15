@@ -44,6 +44,8 @@ def integrate(base: Path):
         [
             ('#include "menus/debugger.h"', '#include "m3_resident.h"'),
             (("    miniSocUnlockState(true);", "    // Kill the ac"), "    m3_stop();\n\n"),
+            (("    // Termination request", "    Draw_Unlock();"), ""),
+            ("    TaskRunner_Terminate();", "    m3_stop();\n    TaskRunner_Terminate();"),
             (
                 (
                     "static void handleNextApplicationDebuggedByForce",
@@ -90,12 +92,12 @@ def integrate(base: Path):
                 "    if(!menuShouldExit && menuRefCount == 0)\n    {\n        m3_overlay(true);",
             ),
             (
-                "            menuRefCount = 0;",
-                "            menuRefCount = 0;\n            m3_overlay(false);",
+                "            svcSleepThread(5 * 1000 * 100LL);\n        }\n        else\n            Draw_SetupFramebuffer();",
+                "            svcSleepThread(5 * 1000 * 100LL);\n            m3_overlay(false);\n        }\n        else\n            Draw_SetupFramebuffer();",
             ),
             (
-                "        Draw_RestoreFramebuffer();",
-                "        m3_overlay(false);\n        Draw_RestoreFramebuffer();",
+                "        Draw_FreeFramebufferCache();\n        svcKernelSetState(0x10000, 2 | 1);",
+                "        Draw_FreeFramebufferCache();\n        svcKernelSetState(0x10000, 2 | 1);\n        m3_overlay(false);",
             ),
         ],
     )

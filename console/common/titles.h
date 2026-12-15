@@ -9,6 +9,6 @@ int title_launch(uint64_t id);
 int title_close(uint64_t id);
 int title_run(const char *path);
 int title_install(File file, uint32_t length, Title *info, bool update, uint32_t save_bytes,
-                  const char product[16]);
+                  const char product[16], const uint8_t expected[32]);
 int title_remove(uint64_t id);
 int title_product(uint64_t id, char code[16]);

@@ -4,6 +4,7 @@ This is a CPU-level check of linked code, ABI layouts and error paths. It does
 not simulate the OS, real service availability, timing or graphics hardware.
 """
 
+import hashlib
 import json
 import struct
 from pathlib import Path
@@ -83,14 +84,18 @@ class ARM:
 
 @pytest.fixture(params=VERSIONS)
 def resident(request):
-    path = ROOT / "build/console" / f"rosalina-{request.param}.elf"
+    return load_resident(request.param)
+
+
+def load_resident(version):
+    path = ROOT / "build/console" / f"rosalina-{version}.elf"
     if not path.is_file():
         pytest.skip("Run make console for ARM CPU tests")
     machine = ARM(path)
     machine.profile = next(
         p
         for p in json.loads((ROOT / "src/three_ds_mcp/releases.json").read_text())
-        if p["version"] == request.param
+        if p["version"] == version
     )
     return machine
 
@@ -205,6 +210,8 @@ def test_paired_session_and_home(resident):
         "wrong_identity",
         "io_failure",
         "am_refused",
+        "finish_refused",
+        "changed_stream",
         "disconnect",
         "last_write",
         "opened",
@@ -242,11 +249,21 @@ def test_am_write_path(resident, case):
         "AM_StartCiaInstallOverwrite",
         lambda ptr, media, *_: 0xD9000001 if case == "am_refused" else m.word(ptr, 7),
     )
-    m.stub("disk_read")
+    package = bytes(i % 251 for i in range(size))
+    m.write(RAM + 768, hashlib.blake2b(package, digest_size=32).digest())
+
+    def read(handle, offset, out, n):
+        assert handle == 3
+        fragment = bytearray(package[offset : offset + n])
+        if case == "changed_stream" and offset:
+            fragment[-1] ^= 1
+        m.write(out, bytes(fragment))
+
+    m.stub("disk_read", read)
     m.stub("disk_write", 7 if case == "io_failure" else 0)
-    m.stub("AM_FinishCiaInstall")
+    m.stub("AM_FinishCiaInstall", 0xD9000001 if case == "finish_refused" else 0)
     m.stub("AM_CancelCIAInstall")
-    rc = m.run("title_install", 3, size, RAM, case != "fresh", 524288, RAM + 512)
+    rc = m.run("title_install", 3, size, RAM, case != "fresh", 524288, RAM + 512, RAM + 768)
     names = [name for name, args in m.calls]
     assert "AM_DeleteTitle" not in names
     assert rc == {
@@ -254,14 +271,17 @@ def test_am_write_path(resident, case):
         "wrong_identity": 12,
         "io_failure": 7,
         "am_refused": 11,
+        "finish_refused": 11,
+        "changed_stream": 10,
         "disconnect": 13,
         "last_write": 13,
         "opened": 9,
         "state_error": 9,
     }.get(case, 0)
-    assert ("AM_FinishCiaInstall" in names) == (rc == 0)
+    assert ("AM_FinishCiaInstall" in names) == (rc == 0 or case == "finish_refused")
     assert ("AM_CancelCIAInstall" in names) == (
-        case in ("io_failure", "disconnect", "last_write", "opened", "state_error")
+        case
+        in ("io_failure", "disconnect", "last_write", "opened", "state_error", "changed_stream")
     )
     assert ("AM_StartCiaInstall" in names) == (case == "fresh")
     assert ("AM_StartCiaInstallOverwrite" in names) == (
@@ -292,7 +312,7 @@ def test_worker_release_guards(resident):
         m.write(dst, struct.pack("<Q", live[key]))
 
     m.stub("svcGetSystemInfo", system_info)
-    m.stub("svcSleepThread", lambda *_: m.write(m.symbols["quitting"], b"\1"))
+    m.stub("svcWaitSynchronization")
     m.write(m.symbols["isN3DS"], b"\1")
     for k in live:
         m.write(m.symbols["stopped"], b"\0")
@@ -304,7 +324,7 @@ def test_worker_release_guards(resident):
     m.write(m.symbols["stopped"], b"\0")
     m.run("run")
     assert m.read(m.symbols["stopped"], 1) == b"\0"
-    assert m.calls[-1][0] == "svcSleepThread"
+    assert m.calls[-1][0] == "svcWaitSynchronization"
 
 
 def test_manager_exclusion_sleep_and_physical_stop(resident):
@@ -876,15 +896,17 @@ def test_resident_rebinds_after_network_and_manager_changes(resident):
     sockets = []
     keys = []
 
-    def sleep(lo, hi, *_):
+    m.word(m.symbols["preTerminationEvent"], 19)
+
+    def sleep(event, _, lo, hi):
         nonlocal index, connected, stopped
-        assert lo == 1_000_000_000 and not hi
+        assert event == 19 and lo == 1_000_000_000 and not hi
         index += 1
         connected = False
         stopped = False
         if index == len(stations) - 1:
-            m.write(m.symbols["quitting"], b"\1")
-            stopped = True
+            return 0  # Sticky pre-termination event.
+        return 0x09401BFE  # RD_TIMEOUT
 
     def registered(out, name, *_):
         assert m.read(name, 6) in (b"soc:U\0", b"ps:ps\0")
@@ -918,7 +940,7 @@ def test_resident_rebinds_after_network_and_manager_changes(resident):
         if index == 5:
             stopped = True  # e.g. the user closed the lid or opened the overlay
 
-    m.stub("svcSleepThread", sleep)
+    m.stub("svcWaitSynchronization", sleep)
     m.stub("platform_ready", lambda *_: int(not stopped))
     m.stub("allowed", lambda *_: int(index != 1))
     m.stub("srvIsServiceRegistered", registered)
@@ -1108,3 +1130,44 @@ def test_sample_arm_reads_application_hid_and_reports_missing_channels():
         events.extend((State(x=x, y=68), State()))
     play()
     assert check() == 127
+
+
+def test_pretermination_signals_worker_before_join_and_retry(resident):
+    m = resident
+    m.word(m.symbols["preTerminationEvent"], 19)
+    m.word(m.symbols["worker"], 23)
+    m.stub("svcSignalEvent")
+    attempts = iter([0xD8E007FF, 0])
+    m.stub("svcWaitSynchronization", lambda *_: next(attempts))
+    m.stub("svcCloseHandle")
+    m.run("m3_stop")
+    assert m.read(m.symbols["preTerminationRequested"], 1) == b"\1"
+    assert m.read(m.symbols["menuShouldExit"], 1) == b"\1"
+    assert [name for name, _ in m.calls] == ["svcSignalEvent", "svcWaitSynchronization"]
+    assert m.calls[0][1][0] == 19 and m.calls[1][1][0] == 23
+    assert m.calls[1][1][2:] == [300000000, 0]
+    m.run("m3_stop")
+    assert [name for name, _ in m.calls[2:]] == ["svcWaitSynchronization", "svcCloseHandle"]
+    assert m.read(m.symbols["worker"], 4) == bytes(4)
+
+
+def test_menu_restore_keeps_network_paused(resident):
+    m = resident
+    m.word(m.symbols["menuRefCount"], 1)
+    m.run("m3_overlay", 1)
+    states = []
+
+    def paused(*_):
+        states.append(m.read(m.symbols["overlay"], 1))
+
+    for name in [
+        "svcSleepThread",
+        "Draw_Lock",
+        "Draw_RestoreFramebuffer",
+        "Draw_FreeFramebufferCache",
+        "svcKernelSetState",
+        "Draw_Unlock",
+    ]:
+        m.stub(name, paused)
+    m.run("menuLeave")
+    assert states == [b"\1"] * 5 + [b"\0"]

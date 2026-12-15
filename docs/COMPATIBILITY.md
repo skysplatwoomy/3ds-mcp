@@ -19,7 +19,7 @@ Each row is a separate source and release archive pair from [official releases](
 | Release | Commit | Config | Stock CXI | Built CXI | Stock static | Built static | Space remaining for stock FS |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | [13.5](https://github.com/LumaTeam/Luma3DS/releases/tag/v13.5) | [a50bf165](https://github.com/LumaTeam/Luma3DS/tree/a50bf165f04f91c1bcf8a9384f773d4855cf50e1) | 3.16 | 109056 | 108544 | 344064 | 282624 | 351232 |
-| [13.4](https://github.com/LumaTeam/Luma3DS/releases/tag/v13.4) | [b3282131](https://github.com/LumaTeam/Luma3DS/tree/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f) | 3.13 | 110080 | 105472 | 339968 | 274432 | 357376 |
+| [13.4](https://github.com/LumaTeam/Luma3DS/releases/tag/v13.4) | [b3282131](https://github.com/LumaTeam/Luma3DS/tree/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f) | 3.13 | 110080 | 105984 | 339968 | 274432 | 356864 |
 | [13.3.3](https://github.com/LumaTeam/Luma3DS/releases/tag/v13.3.3) | [55d694fb](https://github.com/LumaTeam/Luma3DS/tree/55d694fbdd3ef457bd2a9e063e914cfa5a4b7ee1) | 3.13 | 109568 | 105472 | 339968 | 274432 | 357376 |
 
 The static total rounds text, read-only data and data plus BSS to pages. The FS allowance subtracts the actual Luma section with the replacement from 0x80000. There was no system FS dump in these tests. Requiring that neither the compressed CXI nor the static footprint grow relative to the original preserves the stock budget when all other modules are unchanged. It cannot prove runtime allocation success, KIP launch order, stack high-water marks or hardware IPC behavior.
