@@ -1,0 +1,51 @@
+# Verification record
+
+The current implementation is an experimental build for a New Nintendo 3DS XL. All development checks ran on a Linux PC, with loopback networking and project-local files. No physical console, mounted console SD or user's MCP configuration was used. Hardware validation is [pending](HARDWARE.md) for every supported build profile.
+
+## Reproduce
+
+Use [the build procedure](BUILD.md) with the optional ARM tests enabled. Build all three releases before running the suite. A simulator-only run skips tests which need generated artifacts. Run the full tests from the root.
+
+```sh
+. build/toolchain.env
+make console
+.venv/bin/python -m pytest -q -W error::DeprecationWarning
+.venv/bin/python -m pytest -q tests/test_arm.py
+./scripts/sanitize.sh
+.venv/bin/python scripts/homebrew_check.py --fetch
+.venv/bin/python examples/simulator.py
+.venv/bin/python examples/development.py
+make lint
+(cd build/console && sha256sum -c SHA256SUMS)
+```
+
+## Evidence
+
+| Check | Observed locally | What remains open |
+| --- | --- | --- |
+| Build and release selection | Official 13.5, 13.4 and 13.3.3 sources and binary profiles, independently built CXIs, strict size and descriptor checks, decoded image versus linked ELF, exact module bytes in one CIA | Boot, service availability, RAM and stack under load on a New 3DS XL |
+| Manager | Host C filesystem tests of installation, repeated updates, config preservation, conflicts, recovery, mismatches and rollback. CPU tests of the actual ARM selector and menu dispatch, including key hiding on sleep and suspend | FBI installation, display, APT, RNG, FAT durability and physical power transitions |
+| ARM11 | Unicorn ARM11 MPCore runs functions from each final linked ELF. Calls to OS services are intercepted and device registers and framebuffer bytes supplied explicitly. Tests include firmware gates, manager exclusion, HID mapping and HOME, status, capture formats, packing, AM/FS/PM argument checks, rollback guards, crypto, network rebinds, hb:ldr command buffers, save traversal, commit and failure paths | Real IPC results, scheduler behavior, display coherence, actual HID patching, network and title transitions |
+| Transport | Authenticated C server and Python SDK over loopback, malformed records, tampering, wrong key, role separation, reconnect, interrupted actions, watchdog release and real MCP stdio cancellation | Handheld network stack, contention, sleep and Wi-Fi changes |
+| Applications | Simulated AM and archives, native C checks, CLI, Python and MCP. Existing and newly installed titles, non-project IDs, adoption, save-bearing and save-free packages, rejected mutations, wrong identities and versions, protected archives and backup verification | Actual AM overwrite and user deletion, access to saves, secure-value queries, APT and hb:ldr on hardware |
+| Development | Host C SDK under the simulator, pause/step/watchdog behavior, timed sampling, intentional test failure, artifacts, crash fixture and local symbol lookup against the built ARM ELF | Physical SD timing, real crash reports, exact ELF provenance and hardware performance |
+| Setup | Linux private venv install/update and temporary JSON/TOML registrations, PowerShell parser check under Linux | Native Windows installation, DPAPI, macOS installation and live third-party client registration |
+
+The suite has exercised 164 tests including 74 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
+
+The Linux sanitizer pass uses GCC undefined behavior, strict bounds and object-size instrumentation. AddressSanitizer was unavailable on the development host. The ASan runtime failed before main even in a minimal control program with the host's preloaded libraries. No system loader changes were made. No ASan coverage is claimed.
+
+## Additional non-project CIA checks
+
+The optional [test manifest](../tests/homebrew.json) pins 12 real public homebrew CIAs. The [check](../scripts/homebrew_check.py) verifies their hashes and metadata, then runs the package operations against a throwaway C simulator. Each pair completed install, launch, restart, close, update, rejected downgrade and removal. The test never executes the application payload. The marker used for Anemone is generated test data.
+
+| Upstream project | SD application ID | Numeric version pair | Declared save |
+| --- | --- | --- | --- |
+| [Checkpoint](https://github.com/BernardoGiordano/Checkpoint/releases) | `000400000bcfff00` | 5152 → 5168 | 0 |
+| [ArticBaseServer](https://github.com/PabloMK7/ArticBaseServer/releases) | `000400000aba5e00` | 1040 → 1056 | 0 |
+| [Universal-Updater](https://github.com/Universal-Team/Universal-Updater/releases) | `0004000004391700` | 3136 → 3137 | 0 |
+| [Anemone3DS](https://github.com/astronautlevel2/Anemone3DS/releases) | `000400000bafe000` | 3072 → 3073 | 131072 bytes |
+| [3DSident](https://github.com/joel16/3DSident/releases) | `0004000001610000` | 147 → 148 | 0 |
+| [ftpd](https://github.com/mtheall/ftpd/releases) | `000400000beef500` | 3088 → 3105 | 0 |
+
+The test set is evidence for the structural parser and workflow. It makes no claim of compatibility with all CIAs or preservation of every save format. The [application guide](APPLICATIONS.md) specifies exactly which operations decline rather than risk a destructive change.

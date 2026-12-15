@@ -1,0 +1,35 @@
+[
+  {
+    "version": "13.5",
+    "commit": "a50bf165f04f91c1bcf8a9384f773d4855cf50e1",
+    "config": [3, 16],
+    "cxi_limit": 109056,
+    "static_limit": 344064,
+    "source_sha256": "dd5dc9e6cdfb37b2e6f936597e760799605dce55f517217cffe9b20eb09d87d9",
+    "release_sha256": "c2b701143beaf4efd30794839d0802b58ea3d06355580485485bfe6806a0e2a3",
+    "firm_sha256": "0d563fcb82f066474ba7839b2be314829dde20d473290065210c255f7dda7ed9",
+    "firm_blake2b": "c97b01e5788059f24024b6bd7a8eebbda2e6b23351699240fb7be665b5f6ac87"
+  },
+  {
+    "version": "13.4",
+    "commit": "b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f",
+    "config": [3, 13],
+    "cxi_limit": 110080,
+    "static_limit": 339968,
+    "source_sha256": "b0a87951b773e595f904ef37b89712bf90ab800250a892c49db858b371e6da09",
+    "release_sha256": "b590963f103403fe21da88957d956ef1cce9c27883010a3fdd05c851c2575160",
+    "firm_sha256": "fa6d49f216bda6274a68d55108dcabc4a1b0ccdcdd157030b7c06bf2455a183d",
+    "firm_blake2b": "d7afcf7b37c0e25cc8830c6888e5ce11036513f3e5af4326e09b0a70195e41ec"
+  },
+  {
+    "version": "13.3.3",
+    "commit": "55d694fbdd3ef457bd2a9e063e914cfa5a4b7ee1",
+    "config": [3, 13],
+    "cxi_limit": 109568,
+    "static_limit": 339968,
+    "source_sha256": "36f59420d591201f9ca33262ea9799cfcd9159c5b9c59fd4248234fc922fda37",
+    "release_sha256": "3204fd8f6c04f6ffdb57b77b8b441bfd6fe4c87a919bd1efd639f76912e33557",
+    "firm_sha256": "07dcad61ce3bce3ac30af01ddb282b87b802241455bb30d760c67361f529106d",
+    "firm_blake2b": "9f817965e0d57748a66bac1f63e3cbe763af0896db4b4969c20c5eda8f1e1824"
+  }
+]

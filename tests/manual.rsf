@@ -1,0 +1,18 @@
+BasicInfo:
+  Title: "m3doc"
+  ProductCode: "CTR-P-M3SV"
+  ContentType: Manual
+
+TitleInfo:
+  Category: Application
+  UniqueId: 0xE735A
+
+Option:
+  UseOnSD: true
+  FreeProductCode: true
+  MediaFootPadding: false
+  EnableCrypt: false
+  EnableCompress: true
+
+RomFs:
+  RootPath: $(APP_ROOT)

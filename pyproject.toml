@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "3ds-mcp"
+version = "0.1.0"
+description = "Paired LAN controls and development tools for New Nintendo 3DS"
+requires-python = ">=3.10"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "PyNaCl>=1.5,<2",
+    "Pillow>=10.4,<14",
+    "anyio>=4,<5",
+    "mcp>=1.18,<2",
+    "pydantic>=2.10,<3",
+    "tomlkit>=0.13,<1",
+    "pyelftools>=0.32,<1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "ruff>=0.11,<1"]
+arm = ["unicorn>=2.1.4,<3"]
+
+[project.scripts]
+3ds-mcp = "three_ds_mcp.cli:main"
+3ds-mcp-server = "three_ds_mcp.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.setuptools.package-data]
+three_ds_mcp = ["releases.json"]

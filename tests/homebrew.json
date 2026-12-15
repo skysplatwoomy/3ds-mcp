@@ -1,0 +1,134 @@
+[
+  {
+    "repository": "BernardoGiordano/Checkpoint",
+    "tag": "v5.2.0",
+    "asset": "Checkpoint.cia",
+    "url": "https://api.github.com/repos/BernardoGiordano/Checkpoint/releases/assets/530801780",
+    "size": 2593728,
+    "sha256": "ef86a8b9980ac56648546950d14c16769148326b562aac5219658eee96307707",
+    "title_id": "000400000bcfff00",
+    "version": 5152,
+    "save_size": 0
+  },
+  {
+    "repository": "BernardoGiordano/Checkpoint",
+    "tag": "v5.3.0",
+    "asset": "Checkpoint.cia",
+    "url": "https://api.github.com/repos/BernardoGiordano/Checkpoint/releases/assets/637957384",
+    "size": 2646976,
+    "sha256": "e175b42fa026f1b96bf09eb047c2bd77bc90d2e98903dc1b4a6c47d1593f2fef",
+    "title_id": "000400000bcfff00",
+    "version": 5168,
+    "save_size": 0
+  },
+  {
+    "repository": "PabloMK7/ArticBaseServer",
+    "tag": "v1.1.0",
+    "asset": "ArticBase.cia",
+    "url": "https://api.github.com/repos/azahar-emu/ArticBaseServer/releases/assets/178625130",
+    "size": 369600,
+    "sha256": "27fc36ba04b132deea30a6d68f92ba56b4508efa72c901b84d90f83e6641f693",
+    "title_id": "000400000aba5e00",
+    "version": 1040,
+    "save_size": 0
+  },
+  {
+    "repository": "PabloMK7/ArticBaseServer",
+    "tag": "v1.2.0",
+    "asset": "ArticBase.cia",
+    "url": "https://api.github.com/repos/azahar-emu/ArticBaseServer/releases/assets/179984653",
+    "size": 372160,
+    "sha256": "b4b2a482b75cc350c05d2bdfc9c58596cbcc1baac7120474e43b956d36f9e8cb",
+    "title_id": "000400000aba5e00",
+    "version": 1056,
+    "save_size": 0
+  },
+  {
+    "repository": "Universal-Team/Universal-Updater",
+    "tag": "v3.4.0",
+    "asset": "Universal-Updater.cia",
+    "url": "https://api.github.com/repos/Universal-Team/Universal-Updater/releases/assets/448512810",
+    "size": 2479040,
+    "sha256": "0495d87b676391df743879a8d8599400049a7caa8601453a4f009a096b616606",
+    "title_id": "0004000004391700",
+    "version": 3136,
+    "save_size": 0
+  },
+  {
+    "repository": "Universal-Team/Universal-Updater",
+    "tag": "v3.4.1",
+    "asset": "Universal-Updater.cia",
+    "url": "https://api.github.com/repos/Universal-Team/Universal-Updater/releases/assets/453111294",
+    "size": 2479040,
+    "sha256": "db2a1200824834b9ebaa0ed72e169b42b7d6e9c6f17df02db783600240b8eaaf",
+    "title_id": "0004000004391700",
+    "version": 3137,
+    "save_size": 0
+  },
+  {
+    "repository": "astronautlevel2/Anemone3DS",
+    "tag": "v3.0.0",
+    "asset": "Anemone3DS.cia",
+    "url": "https://api.github.com/repos/astronautlevel2/Anemone3DS/releases/assets/173832352",
+    "size": 1733568,
+    "sha256": "797728735b7ef36c253bc704d022a45ff0ce56c92ee538b166f79fb39e844be5",
+    "title_id": "000400000bafe000",
+    "version": 3072,
+    "save_size": 131072
+  },
+  {
+    "repository": "astronautlevel2/Anemone3DS",
+    "tag": "v3.0.1",
+    "asset": "Anemone3DS.cia",
+    "url": "https://api.github.com/repos/astronautlevel2/Anemone3DS/releases/assets/174377869",
+    "size": 1733568,
+    "sha256": "937d611274652254d4d4945c14fda21ff698bb8a11149623d233f6560beacdea",
+    "title_id": "000400000bafe000",
+    "version": 3073,
+    "save_size": 131072
+  },
+  {
+    "repository": "joel16/3DSident",
+    "tag": "0.9.3",
+    "asset": "3DSident.cia",
+    "url": "https://api.github.com/repos/joel16/3DSident/releases/assets/230686165",
+    "size": 603072,
+    "sha256": "e42f6a15ae805aee791af02a3dc179de8ee7200e3ea849dd398a0fb9d0852799",
+    "title_id": "0004000001610000",
+    "version": 147,
+    "save_size": 0
+  },
+  {
+    "repository": "joel16/3DSident",
+    "tag": "0.94",
+    "asset": "3DSident.cia",
+    "url": "https://api.github.com/repos/joel16/3DSident/releases/assets/381227628",
+    "size": 607168,
+    "sha256": "6c1ba22d75ed4d529af2d1711fb2d9042976b35d5d42af4858f47f74e5db3ad0",
+    "title_id": "0004000001610000",
+    "version": 148,
+    "save_size": 0
+  },
+  {
+    "repository": "mtheall/ftpd",
+    "tag": "v3.1.0",
+    "asset": "ftpd-classic.cia",
+    "url": "https://api.github.com/repos/mtheall/ftpd/releases/assets/38495558",
+    "size": 617920,
+    "sha256": "ec471cedd587dcba325e86920d6601f801844aea5d3db8290c921b8d7fcb0f29",
+    "title_id": "000400000beef500",
+    "version": 3088,
+    "save_size": 0
+  },
+  {
+    "repository": "mtheall/ftpd",
+    "tag": "v3.2.1",
+    "asset": "ftpd-classic.cia",
+    "url": "https://api.github.com/repos/mtheall/ftpd/releases/assets/207082091",
+    "size": 612288,
+    "sha256": "4094e0d86d7fb457c187dfd47847e280cbc26f131dff9292b69648a367735321",
+    "title_id": "000400000beef500",
+    "version": 3105,
+    "save_size": 0
+  }
+]
