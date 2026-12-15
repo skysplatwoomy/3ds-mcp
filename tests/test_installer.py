@@ -1,4 +1,5 @@
 import hashlib
+import shutil
 import struct
 import subprocess
 from pathlib import Path
@@ -189,3 +190,100 @@ def test_bad_recovery_candidate_keeps_last_copy(sd, filename):
     run("recover")
     assert not old.exists() and path.read_bytes() == original
     assert not (peers.parent / "enabled").exists()
+
+
+def test_recovery_preserves_both_configurations_after_a_new_boot(sd):
+    run, cfg, peers, _module, _payload = sd
+    run("install")
+    old = cfg.with_name("config.ini.m3old")
+    prior = cfg.read_bytes().replace(b"other=1", b"other=2")
+    old.write_bytes(prior)
+    # Luma or the user created another valid config during the rename gap.
+    cfg.write_bytes(INI)
+    run("recover", 15)
+    assert old.read_bytes() == prior and cfg.read_bytes() == INI
+    assert not (peers.parent / "enabled").exists()
+    run("install", 9)
+    # The operator resolves the conflict after preserving both files.
+    cfg.rename(cfg.with_name("config.new-boot"))
+    run("recover")
+    assert cfg.read_bytes() == prior and not old.exists()
+    run("uninstall")
+    assert cfg.read_bytes() == INI.replace(b"other=1", b"other=2")
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["initial", "update", "replace_previous", "rotate", "rollback", "uninstall", "recover"],
+)
+@pytest.mark.parametrize("mode", [1, -1], ids=["abrupt-exit", "io-error"])
+def test_interrupted_at_every_write_and_rename(sd, tmp_path, scenario, mode):
+    """Interrupt each successive host write, rename or unlink. Recover twice."""
+    run, cfg, peers, module, payload = sd
+    if scenario != "initial":
+        run("install")
+        cfg.write_bytes(cfg.read_bytes().replace(b"other=1", b"other=3"))
+    if scenario in ("replace_previous", "rollback", "uninstall", "recover"):
+        payload(image(2))
+        run("install")
+    if scenario in ("update", "replace_previous"):
+        payload(image(2 if scenario == "update" else 3))
+    operation = (
+        scenario if scenario in ("rotate", "rollback", "uninstall", "recover") else "install"
+    )
+    original = cfg.read_bytes().replace(b" = 1 ;", b" = 0 ;")
+    enabled = original.replace(b" = 0 ;", b" = 1 ;")
+    keys = peers.read_bytes()
+    if scenario == "recover":
+        for file in [cfg, module, *peers.parent.iterdir()]:
+            file.rename(file.with_name(file.name + ".m3old"))
+            file.with_name(file.name + ".m3new").write_bytes(b"interrupted")
+    baseline = shutil.copytree(cfg.parent, tmp_path / "fixture")
+    rotated = keys[:16] + b"\xa5" * 16 + keys[32:]
+    for cut in range(1, 64):
+        if cut > 1:
+            shutil.rmtree(cfg.parent)
+            shutil.copytree(baseline, cfg.parent)
+        child = subprocess.run(
+            [ROOT / "build/installer-test", operation, str(mode * cut)],
+            check=False,
+            cwd=tmp_path,
+            capture_output=True,
+        )
+        if child.returncode == 0:
+            assert cut > 1
+            print(mode, scenario, cut - 1, "interruptions checked")
+            return
+        assert child.returncode == (86 if mode == 1 else 5), (cut, child.stdout, child.stderr)
+        if module.exists():
+            assert module.read_bytes() in [image(1), image(2), image(3)]
+        if cfg.exists():
+            assert cfg.read_bytes() in (original, enabled)
+        else:
+            assert cfg.with_name("config.ini.m3old").read_bytes() in (original, enabled)
+        run("recover")
+        run("recover")
+        assert cfg.read_bytes() in (original, enabled)
+        assert not (peers.parent / "enabled").exists()
+        assert not list(cfg.parent.rglob("*.m3old")) and not list(cfg.parent.rglob("*.m3new"))
+        if peers.exists():
+            assert peers.read_bytes() in ([keys, rotated] if scenario == "rotate" else [keys])
+        else:
+            assert scenario == "uninstall" and not module.exists()
+        if module.exists():
+            if cfg.read_bytes() == original:
+                assert scenario == "initial"
+                run("resume", 4)
+                assert not (peers.parent / "enabled").exists()
+            else:
+                run("resume")
+                assert (peers.parent / "enabled").read_bytes() == b"\1"
+                run("disable")
+        if not peers.exists():
+            peers.write_bytes(keys)
+        # Re-run normal setup, then uninstall, preserving all unrelated INI settings.
+        run("install")
+        run("uninstall")
+        assert cfg.read_bytes() == original
+        assert not module.exists() and not peers.exists()
+    pytest.fail("Interruption enumeration did not reach normal completion")

@@ -29,11 +29,27 @@ make lint
 | Transport | Authenticated C server and Python SDK over loopback, malformed records, tampering, wrong key, role separation, reconnect, interrupted actions, watchdog release and real MCP stdio cancellation | Handheld network stack, contention, sleep and Wi-Fi changes |
 | Applications | Simulated AM and archives, native C checks, CLI, Python and MCP. Existing and newly installed titles, non-project IDs, adoption, save-bearing and save-free packages, rejected mutations, wrong identities and versions, protected archives and backup verification | Actual AM overwrite and user deletion, access to saves, secure-value queries, APT and hb:ldr on hardware |
 | Development | Host C SDK under the simulator, linked ARM sample with injected libctru HID values, pause/step/watchdog behavior, timed sampling, intentional test failure, artifacts, crash fixture and local symbol lookup against the built ARM ELF | Physical SD timing, real crash reports, exact ELF provenance and hardware performance |
-| Setup | Linux private venv install/update and temporary JSON/TOML registrations, PowerShell parser check under Linux | Native Windows installation, DPAPI, macOS installation and live third-party client registration |
+| Setup | Linux private venv install/update and temporary JSON/TOML registrations. PowerShell parser check under Linux. Host dependency resolution with binary wheels for Python 3.10 and 3.14 on Windows x64 and both Mac architectures | Native Windows installation, DPAPI, macOS installation and live third-party client registration |
 
-The suite has exercised 184 tests including 93 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
+The suite has exercised 199 tests including 93 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
 
 The Linux sanitizer pass uses GCC undefined behavior, strict bounds and object-size instrumentation. AddressSanitizer was unavailable on the development host. The ASan runtime failed before main even in a minimal control program with the host's preloaded libraries. No system loader changes were made. No ASan coverage is claimed.
+
+## Interrupted manager writes
+
+The [host installer harness](../tests/installer.c) compiles the manager's transaction code with test-only wrappers around writes, renames and unlinks. [The tests](../tests/test_installer.py) run a child process in a disposable simulated SD layout. Execute `.venv/bin/python -m pytest -q -s tests/test_installer.py -k interrupted_at` to enumerate the interruptions. The harness refuses a directory without its test marker.
+
+| Operation | Forced process exits | Short writes or I/O errors |
+| --- | ---: | ---: |
+| First setup with a prepared key | 17 | 12 |
+| First update | 18 | 14 |
+| Update replacing a prior backup | 20 | 16 |
+| Key replacement | 5 | 4 |
+| Rollback | 6 | 5 |
+| Removal | 10 | 11 |
+| Recovery with staged and old files | 14 | 15 |
+
+For all 167 interruptions the test repeats recovery twice, checks the module, settings and credential state, verifies LAN disable and tries setup and removal again. A separate test checks that a newly created configuration with unrelated changes survives alongside the previous copy. These tests do not model media corruption, torn FAT directory sectors, hardware write caching, or a real boot between operations.
 
 ## SDK to ARM integration
 

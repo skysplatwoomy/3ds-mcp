@@ -29,13 +29,14 @@ console:
 	$(PYTHON) scripts/build_console.py
 
 clean:
-	rm -f build/3ds-mcp-sim build/monocypher.o build/3dsmcp.o build/installer-test build/selector-test build/telemetry-test
+	rm -f build/3ds-mcp-sim build/monocypher.o build/installer-io.o build/3dsmcp.o build/installer-test build/selector-test build/telemetry-test
 	rm -f build/payload.h build/application.rsf build/banner.* build/icon.* build/silence.wav
 	rm -rf build/console build/manager-romfs build/Luma3DS-* build/parser-test
 
 build/installer-test: tests/installer.c console/manager/install.c console/manager/install.h build/monocypher.o $(HEADERS)
 	mkdir -p build
-	$(CC) $(CFLAGS) $(WARN) $(INCLUDE) -Iconsole/manager tests/installer.c console/manager/install.c build/monocypher.o -o $@
+	$(CC) $(CFLAGS) $(WARN) $(INCLUDE) -Iconsole/manager -Drename=test_rename -Dunlink=test_unlink -Dfwrite=test_write -c console/manager/install.c -o build/installer-io.o
+	$(CC) $(CFLAGS) $(WARN) $(INCLUDE) -Iconsole/manager tests/installer.c build/installer-io.o build/monocypher.o -o $@
 
 build/telemetry-test: examples/telemetry/main.c console/sdk/3dsmcp.c console/sdk/3dsmcp.h
 	mkdir -p build

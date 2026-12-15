@@ -29,7 +29,8 @@ typedef enum {
     WRONG_BUILD,
     WRONG_BOOT,
     CROSS_RELEASE,
-    WRONG_LAUNCH_PATH
+    WRONG_LAUNCH_PATH,
+    CONFIG_CONFLICT
 } Outcome;
 typedef struct {
     const char *label, *source;

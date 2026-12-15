@@ -27,7 +27,8 @@ const char *const messages[] = {"Done.",
                                 "Commit / config ABI mismatch.",
                                 "SD boot.firm differs from release.",
                                 "Release changed. Remove service first.",
-                                "Expected SD root boot.firm at startup."};
+                                "Expected SD root boot.firm at startup.",
+                                "Config conflict. Keep both files. See guide."};
 static uint8_t image[MODULE_LIMIT];
 static char ini[0x2400];
 static uint8_t zeros[64];
@@ -510,8 +511,19 @@ Outcome m3_recover(const Release *profile) {
                 }
                 if (!strcmp(path, CONFIG) || !strcmp(path, INITIAL)) {
                     size_t size;
-                    if (!profile || config(candidate, &size, profile->format) < 0)
+                    int flag = profile ? config(candidate, &size, profile->format) : -1;
+                    if (flag < 0)
                         return BAD_CONFIG;
+                    // Boot may recreate config.ini between our two renames. Only
+                    // retire the prior file for our single-character flag edit.
+                    if (present && !strcmp(path, CONFIG)) {
+                        if (load(old, image, sizeof image) != size ||
+                            (image[flag] != '0' && image[flag] != '1'))
+                            return CONFIG_CONFLICT;
+                        image[flag] = ini[flag];
+                        if (memcmp(image, ini, size))
+                            return CONFIG_CONFLICT;
+                    }
                 }
                 if (present) {
                     if (!erase(old))
