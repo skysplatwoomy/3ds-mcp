@@ -1,6 +1,6 @@
 # Sources and notices
 
-The project is distributed under [GNU GPL version 3 or later](LICENSE) except for the separately licensed components below. The optional [telemetry SDK](console/sdk/LICENSE) is MIT licensed. Preserve notices when using these materials. This is an independent, modified build. It is not a release or endorsement by LumaTeam, devkitPro, Nintendo or any example project.
+The project is distributed under [GNU GPL version 3 or later](LICENSE) except for the separately licensed components below. The optional [telemetry SDK](console/sdk/LICENSE) and [sample](examples/telemetry/main.c) are MIT licensed. Preserve notices when using these materials. This is an independent, modified build. It is not a release or endorsement by LumaTeam, devkitPro, Nintendo or any example project.
 
 ## Handheld and simulator
 

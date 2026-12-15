@@ -13,6 +13,8 @@ BUILD = Path(__file__).resolve().parents[1] / "build"
 
 
 def main():
+    if not all((BUILD / name).is_file() for name in ("3ds-mcp-sim", "telemetry-test")):
+        raise SystemExit("From the source root run make sim build/telemetry-test first")
     with (
         tempfile.TemporaryDirectory(prefix="3ds-mcp-dev-") as folder,
         Simulator(Path(folder) / "sd", binary=BUILD / "3ds-mcp-sim") as sim,

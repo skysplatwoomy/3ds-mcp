@@ -1034,3 +1034,77 @@ def test_arm_rechecks_application_after_slow_verification(resident):
         live[offset] ^= 1
         live = bytes(live)
         assert m.run("unchanged", app & 0xFFFFFFFF, app >> 32, RAM) == 6
+
+
+def test_sample_arm_reads_application_hid_and_reports_missing_channels():
+    from examples.controller import KEYMAP, STEPS
+    from three_ds_mcp.actions import PAD, compile_sequence
+
+    elf = ROOT / "build/console/sample-v1.elf"
+    if not elf.exists():
+        pytest.skip("Build the sample for the application-side HID test")
+    m = ARM(elf)
+    for name in [
+        "gfxInitDefault",
+        "consoleInit",
+        "printf",
+        "puts",
+        "gspWaitForEvent",
+        "hidScanInput",
+        "m3sdk_poll",
+        "m3sdk_exit",
+        "gfxExit",
+        "m3sdk_log",
+    ]:
+        m.stub(name)
+    m.stub("svcGetProcessInfo", 0xD9000111)
+    m.stub("m3sdk_init", 1)
+    events = []
+    state = State()
+
+    def step(*_):
+        nonlocal state
+        if not events:
+            return 0
+        state = events.pop(0)
+        return 1
+
+    def held(*_):
+        return state.keys & 0xFFF | (state.keys & 0x3000) << 2 | (1 << 20 if state.x >= 0 else 0)
+
+    m.stub("aptMainLoop", step)
+    m.stub("hidKeysHeld", held)
+    m.stub("hidKeysDown", held)
+
+    def coords(ptr, x, y):
+        m.write(ptr, struct.pack("<hh", x, y))
+
+    m.stub("hidTouchRead", lambda ptr, *_: coords(ptr, max(0, state.x), max(0, state.y)))
+    m.stub("hidCircleRead", lambda ptr, *_: coords(ptr, state.cx // 7, state.cy // 7))
+    m.stub("irrstCstickRead", lambda ptr, *_: coords(ptr, state.rx // 7, state.ry // 7))
+
+    def check():
+        m.write(RAM, b"pad_check\0")
+        return m.run("run_test", RAM, RAM + 32)
+
+    def play():
+        assert m.run("main") == 0 and not events
+
+    assert check() == 127
+    tape, _, _ = compile_sequence(STEPS, State())
+    for frame in PAD.iter_unpack(tape):
+        events.append(State(*frame[:-1]))
+    play()
+    assert check() == 64
+    for key in "M3DS":
+        x, y = KEYMAP[key]
+        events.extend([State(x=x, y=y)] * 3 + [State()])
+    play()
+    assert check() == 0
+    m.write(RAM, b"pad_reset\0")
+    assert m.run("run_test", RAM, RAM + 32) == 0 and check() == 127
+    # Discrete taps must not pass as a continuous drag.
+    for x in (40, 140, 280):
+        events.extend((State(x=x, y=68), State()))
+    play()
+    assert check() == 127

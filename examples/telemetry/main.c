@@ -16,6 +16,7 @@ static void finish(int signal) {
 #include <string.h>
 
 #ifdef __3DS__
+#include "controller.h"
 // Only the disposable archive demo CIA can create this marker. Never format or
 // overwrite an archive, even when the previous run ended in a failed write.
 static void marker(bool create) {
@@ -60,6 +61,14 @@ static void marker(bool create) {
 
 static int run_test(const char *name, void *context) {
     const int *counter = context;
+#ifdef __3DS__
+    if (!strcmp(name, "pad_reset")) {
+        memset(&probe, 0, sizeof probe);
+        return 0;
+    }
+    if (!strcmp(name, "pad_check"))
+        return PROBE_ALL ^ probe.seen;
+#endif
     if (!strcmp(name, "counter"))
         return *counter >= 0 && *counter < 100000 ? 0 : 1;
     if (!strcmp(name, "intentional_failure"))
@@ -72,7 +81,7 @@ int main(void) {
     int counter = 0;
 #ifdef __3DS__
     gfxInitDefault();
-    consoleInit(GFX_TOP, NULL);
+    controller_init();
     printf("\x1b[36m\n  3ds-mcp     Instrumented example\x1b[0m\n\n  START closes this "
            "application.\n");
 #else
@@ -93,9 +102,10 @@ int main(void) {
         hidScanInput();
         if (hidKeysDown() & KEY_START)
             break;
+        controller_read();
         if (hidKeysDown() & KEY_X)
             marker(true);
-        if (hidKeysDown() & KEY_A)
+        if ((hidKeysDown() & KEY_A) && !(hidKeysHeld() & KEY_B))
             m3sdk_log(&sdk, "A pressed");
         printf("\x1b[7;3HFrame   %8lu    %s   \n  Counter %8d\n", (unsigned long)sdk.frames,
                sdk.paused ? "Paused" : "Running", counter);

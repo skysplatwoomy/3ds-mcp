@@ -54,6 +54,22 @@ The sample ID is `000400000f73d100`. Its SDK app name is `sample`. The separate 
 - The test result has an explicit `passed` boolean. In the example `counter` should pass and `intentional_failure` must report false. Receipt of a valid reply is separate from success of the test. Store artifacts under new names. A partially written folder without a finished manifest is incomplete.
 - Use `make build/telemetry-test` and the [loopback development example](../examples/development.py) for a host-side session with the same C SDK. The host example uses a temporary directory and loopback simulator. It does not emulate APT or run ARM application code.
 
+### Controller exercise
+
+The sample draws two screens and reads normal libctru HID events. The top screen shows the button mask, touch location, Circle Pad, C-stick, typed text and seven latched checks. The lower screen has tap and drag targets and a four-key keyboard. Y clears the exercise. START exits. The exercise never uses X, the archive marker control.
+
+For a manual check, press A+B and ZL+ZR, push the Circle Pad right and the C-stick up, tap the left target, drag continuously across the line and type M3DS. The sample requires a release between letters. A series of disconnected touches does not count as a swipe.
+
+With explicit permission to send these inputs, start the sample **CIA** in the foreground and leave the controls alone. Close other connections. Use a Developer profile and a private workspace.
+
+```sh
+.venv/bin/python examples/controller.py --config /path/to/profile.json --workspace . --exercise
+```
+
+The [script](../examples/controller.py) checks the backend, role, foreground application, SD media, title ID, PID, product code and a live SDK response. It clears the sample counter for this exercise, sends a tape and mapped text, releases controls, queries `pad_check` and collects screenshots and logs under `3ds-artifacts/`. Keep the sample in front. Checks between operations cannot prevent a switch during a tape. The program refuses simulation, the archive demo, another title and a 3DSX host. Exit code 0 means the app reported every observation, 1 lists missing channels and 2 means setup or communication failed.
+
+The SDK test result for `pad_check` is a mask of missing observations. Bits 0 through 6 correspond to A+B, ZL+ZR, Circle right, C-stick up, tap, swipe and exact text. The sample measures what it receives through HID. It does not verify HOME transitions, calibration outside these targets or exact timing. The [hardware checklist](HARDWARE.md#input-capture-and-recovery) covers those separately.
+
 ### SDK files
 
 | File | Content |

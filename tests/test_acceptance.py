@@ -37,3 +37,44 @@ def test_read_only_lifecycle_reports(sim, tmp_path):
         "inactive.json",
         "suspended.json",
     ]
+
+
+def test_controller_exercise_limits_and_cleanup(sim, tmp_path):
+    from unittest.mock import Mock
+
+    import pytest
+
+    from examples.controller import SAMPLE, exercise
+    from examples.controller import main as controller
+
+    cfg = tmp_path / "dev.json"
+    pair(cfg, sim.keys["developer"], "127.0.0.1", sim.port)
+    assert controller(["--config", str(cfg), "--exercise", "--workspace", str(tmp_path)]) == 2
+    assert not (tmp_path / "3ds-artifacts").exists()
+    client = Mock()
+    client.connect.return_value = {"backend": "rosalina", "role": "developer"}
+    running = {"application_id": SAMPLE, "foreground": "application", "media": "SD", "pid": 37}
+    client.device_status.return_value = running
+    client.get_title_info.return_value = {"product_code": "other"}
+    with pytest.raises(ValueError, match="product code"):
+        exercise(client)
+    client.run_test.assert_not_called()
+    client.get_title_info.return_value = {"product_code": "CTR-P-M3SP"}
+    client.run_test.return_value = {"session": "first", "passed": True, "result": 0}
+    for changed in (
+        {"pid": 38},
+        {"application_id": APP},
+        {"foreground": "HOME"},
+        {"media": "cartridge"},
+    ):
+        client.device_status.side_effect = [running, running, {**running, **changed}]
+        with pytest.raises(ValueError, match="foreground"):
+            exercise(client)
+        client.type_text.assert_not_called()
+    assert client.release_all.call_count == 4
+    client.device_status.side_effect = None
+    client.run_test.side_effect = [
+        {"session": "first", "passed": True},
+        {"session": "first", "passed": False, "result": 0b0100100},
+    ]
+    assert exercise(client)["missing"] == ["Circle right", "Swipe"]

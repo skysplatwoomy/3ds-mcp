@@ -13,7 +13,7 @@ make test
 make lint
 ```
 
-Use `--arm-tests` instead of `--dev` for the optional Unicorn tests. With a custom environment set `M3_VENV` for the installer and pass `PYTHON=/path/to/python` to make. Client setup and Windows commands are in the [README](../README.md#install-the-pc-tools). Installation creates a private environment for the project. It does not pair a console or modify a client file unless explicitly requested. The C simulator and host test harness use POSIX APIs. Use Linux or WSL for the native test suite on a Windows machine. No console is needed or contacted by the automated tests.
+Use `--arm-tests` instead of `--dev` for the optional Unicorn tests. With a custom environment set `M3_VENV` for the installer and pass `PYTHON=/path/to/venv/bin/python` to make. An exported `PYTHON` overrides the Makefile default. Use the interpreter containing the project dependencies. Client setup and Windows commands are in the [README](../README.md#install-the-pc-tools). Installation creates a private environment for the project. It does not pair a console or modify a client file unless explicitly requested. The C simulator and host test harness use POSIX APIs. Use Linux or WSL for the native test suite on a Windows machine. No console is needed or contacted by the automated tests.
 
 ## Building the handheld software
 
