@@ -4,7 +4,7 @@
 
 Operate your own New Nintendo 3DS XL from a Python program, a terminal, or an MCP client. The PC talks to one paired console on a private IPv4 LAN. The manager CIA carries a release-specific build of Rosalina so the listener can run independently of the foreground title.
 
-**Experimental. Hardware unverified.** The PC tools, C simulator, installation transactions and selected ARM code paths have automated tests. The manager and embedded modules cross-compile. Boot, Wi-Fi, screens, input, title management and save behavior on an actual console still need the [hardware acceptance run](docs/HARDWARE.md). Start with a copy of the SD and disposable homebrew. Keep a way to read the SD on another machine.
+**Experimental. Partial hardware verification on Luma 13.4.** One New Nintendo 3DS XL booted the resident and returned both screens to an authenticated Observer on HOME and in FBI. The saved pairing worked after the lid was closed and reopened. Directed UDP discovery timed out on that network. Use the manager's IP for pairing. Remote input, games, title management, saves and recovery still need [hardware testing](docs/HARDWARE.md). Start with a copy of the SD and disposable homebrew. Keep a way to read the SD on another machine.
 
 | Goal | Where to start |
 | --- | --- |
@@ -76,10 +76,10 @@ Use Ctrl+C in the first terminal to stop. The simulator uses the resident's C pr
 | Official SD boot | INI format | Manager payload | Physical result |
 | --- | --- | --- | --- |
 | 13.5 | 3.16 | built from a50bf165 | pending |
-| 13.4 | 3.13 | built from b3282131 | pending |
+| 13.4 | 3.13 | built from b3282131 | [Observer trial](docs/VERIFICATION.md#physical-observer-trial) on one console |
 | 13.3.3 | 3.13 | built from 55d694fb | pending |
 
-The manager checks the running release, commit, model, SD launch path, exact boot file and configuration. It refuses unknown overrides. It backs up configuration, installs a managed SD override in `/luma/sysmodules` and enables external modules. It leaves `boot.firm`, NAND firmware and system titles alone. The replacement omits the stock network debugger and plaintext InputRedirection listener. Other external FIRMs or sysmodules are unsupported.
+The manager checks the running release, commit, model, SD launch path, exact boot file and configuration. It refuses unknown overrides. It backs up configuration, installs a managed SD override in `/luma/sysmodules` and enables external modules. It leaves `boot.firm`, NAND firmware and system titles alone. The replacement omits the stock network debugger and plaintext InputRedirection listener. The manager can preserve an [already enabled DS-mode `TwlBg.cxi`](docs/COMPATIBILITY.md#existing-ds-mode-override). Other external FIRMs and module overrides remain unsupported.
 
 **Before changing Luma, uninstall the service and reboot into stock Rosalina first.** ARM9 loads the override by filename, before its runtime checks can run. A mismatched file can prevent boot. The manager cannot intercept an independent firmware update.
 

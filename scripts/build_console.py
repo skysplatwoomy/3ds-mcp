@@ -144,8 +144,24 @@ def pinned_abi(folder, profile):
     config = (folder / "arm9/source/config.h").read_text()
     for flag, n in zip(("MAJOR", "MINOR"), profile["config"]):
         require(f"#define CONFIG_VERSION{flag} {n}\n" in config, "Configuration ABI changed")
+    # The manager preserves an already enabled TwlBg.cxi only because these
+    # releases look up exact module names in separate native and TWL lists.
+    firm = (folder / "arm9/source/firm.c").read_bytes()
+    start = firm.index(b"static void mergeSection0(")
+    end = firm.index(b"\n}\n", start) + 3
+    require(
+        hashlib.sha256(firm[start:end]).hexdigest()
+        == "f701f0d9dc71b212da31bfc2ff5b73e423314d781de81ed5f0ad3a56424b9661",
+        "Review ARM9 module names, TWL separation and size budgets before supporting this release",
+    )
     checks = {
-        "arm9/source/firm.c": ["moduleList[6]", '"sysmodules/%.8s.cxi"', "0x80000"],
+        "arm9/source/firm.c": [
+            "moduleList[6]",
+            '"sysmodules/%.8s.cxi"',
+            "0x80000",
+            "mergeSection0(NATIVE_FIRM, firmVersion, loadFromStorage);",
+            "mergeSection0(TWL_FIRM, 0, loadFromStorage);",
+        ],
         "arm9/source/main.c": ["CONFIG(LOADEXTFIRMSANDMODULES)"],
         "k11_extension/source/svc/GetSystemInfo.c": [
             "case 0x10000:",

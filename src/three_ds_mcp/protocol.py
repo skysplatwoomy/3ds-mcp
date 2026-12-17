@@ -129,7 +129,8 @@ def check_ip(host: str) -> str:
 def discover(port: int = PORT, timeout: float = 1.5, address: str = "255.255.255.255") -> list[str]:
     """Find possible peers. A response is only a hint, never evidence of trust."""
     checkpoint()
-    if address != "255.255.255.255":
+    broadcast = address == "255.255.255.255"
+    if not broadcast:
         address = check_ip(address)
     if not 1 <= port <= 65535 or not 0 < timeout <= 30:
         raise ValueError("Invalid discovery port or timeout")
@@ -137,15 +138,29 @@ def discover(port: int = PORT, timeout: float = 1.5, address: str = "255.255.255
     deadline = time.monotonic() + timeout
     peers = set()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.sendto(b"M3F?\x01\0" + challenge, (address, port))
-        while (remaining := deadline - time.monotonic()) > 0:
-            sock.settimeout(remaining)
-            try:
-                data, (host, source) = sock.recvfrom(64)
-            except TimeoutError:
+        if broadcast:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        # Retry a lost directed probe once within the original budget. Accept a late
+        # reply to either packet. A broadcast stays a single request to the LAN.
+        windows = (deadline,) if broadcast else (deadline - timeout / 2, deadline)
+        for end in windows:
+            checkpoint()
+            if time.monotonic() >= deadline:
                 break
-            if source == port and data == b"M3F!\x01\0" + challenge:
+            sock.sendto(b"M3F?\x01\0" + challenge, (address, port))
+            while (remaining := end - time.monotonic()) > 0:
+                checkpoint()
+                sock.settimeout(remaining)
+                try:
+                    data, (host, source) = sock.recvfrom(64)
+                except TimeoutError:
+                    break
+                if source != port or data != b"M3F!\x01\0" + challenge:
+                    continue
+                if not broadcast:
+                    if host == address:
+                        return [host]
+                    continue
                 try:
                     peers.add(check_ip(host))
                 except Error:

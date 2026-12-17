@@ -56,6 +56,36 @@ def test_pair_and_use(sim, tmp_path):
             from_config(profile)
 
 
+def test_doctor_distinguishes_directed_udp_from_paired_connection(sim, tmp_path, monkeypatch):
+    from unittest.mock import Mock, call
+
+    from three_ds_mcp import cli as commands
+
+    profile = tmp_path / "observer.json"
+    pair(profile, sim.keys["observer"], "127.0.0.1", sim.port)
+    before = profile.read_bytes()
+    assert "directed_udp" not in json.loads(cli(profile, "doctor"))
+    result = json.loads(cli(profile, "doctor", "--check-discovery"))
+    assert result["directed_udp"] == {"status": "reply"}
+    assert "online doctor" in cli(profile, "doctor", "--offline", "--check-discovery", ok=False)
+    assert "online doctor" in cli(profile, "ping", "--check-discovery", ok=False)
+
+    monkeypatch.setattr(
+        sys, "argv", ["3ds-mcp", "doctor", "--config", str(profile), "--check-discovery"]
+    )
+    args = commands.parse_args()
+    blocked = Mock(side_effect=[[], OSError("UDP blocked")])
+    monkeypatch.setattr(commands, "discover", blocked)
+    for status in ("no_reply", "socket_error"):
+        result = commands.run(args)
+        assert result["device"]["role"] == "observer"
+        assert result["capture"]["top"] == (400, 240)
+        assert result["directed_udp"]["status"] == status
+        assert "--ip" in result["directed_udp"]["advice"]
+    assert blocked.call_args_list == [call(sim.port, address="127.0.0.1")] * 2
+    assert profile.read_bytes() == before
+
+
 @pytest.mark.parametrize("suffix", [".json", ".toml"])
 def test_client_config(tmp_path, suffix):
     path = tmp_path / ("client" + suffix)

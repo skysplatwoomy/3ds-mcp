@@ -17,9 +17,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from test_arm import END, GPU, RAM, ROOT, VERSIONS, VRAM, arm, load_resident
+from test_arm import END, GPU, RAM, ROOT, VERSIONS, VRAM, arm, load_resident, prepare_worker
 
 from three_ds_mcp import Console, Error
+from three_ds_mcp.protocol import PORT, discover
 
 SAVE_BYTES = b"sample save" * 875
 APP = 0x000400000E735A00
@@ -32,6 +33,85 @@ MISSING = 0xC8804478
 
 def stack(m, n):
     return struct.unpack(f"<{n}I", m.read(m.cpu.reg_read(arm.UC_ARM_REG_SP), 4 * n))
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_sdk_discovery_through_arm_worker(version):
+    """Bridge UDP service calls from the linked worker to a loopback-only socket."""
+    m = load_resident(version)
+    prepare_worker(m)
+    tls = RAM + 0x4000
+    m.cpu.cpr_write(15, 0, 13, 0, 3, 0, False, tls)
+    m.word(m.symbols["miniSocHandle"], 42)
+    ipc = tls + 0x80
+    waits = iter([0x09401BFE, 0])  # One worker iteration then termination.
+    m.stub("svcWaitSynchronization", lambda *_: next(waits))
+    m.stub("allowed", 1)
+    m.stub("srvIsServiceRegistered", lambda out, *_: m.write(out, b"\1"))
+    m.stub("m3_sd_open", 1)
+    m.stub("m3_sd_close")
+    m.stub("miniSocInit")
+    m.stub("miniSocExit")
+    m.stub("socGethostid", 0x0100007F)
+    m.stub("socSetsockopt")
+    m.stub("socListen")
+    m.stub("socClose")
+    received = []
+    sent = []
+    bound = {}
+    bad = [b"M3F?\2\0" + bytes(16), b"M3F?\1\0" + bytes(15), b"M3F?\1\0" + bytes(17)]
+    m.stub("platform_ready", lambda *_: int(len(received) <= len(bad)))
+
+    def sync(handle, *_):
+        assert handle == 42
+        words = struct.unpack("<11I", m.read(ipc, 44))
+        cmd, first, n = words[:3]
+        desc, data, addr_desc, addr = struct.unpack("<4I", m.read(ipc + 0x100, 16))
+        if cmd == 0x200C2:  # socket
+            assert first == 2 and n in (1, 2) and words[3] == 0
+            result = 9 + n
+        elif cmd == 0x50084:  # bind
+            assert n == 8 and words[5] == n << 14 | 2
+            bound[first] = m.read(words[6], n)
+            result = 0
+        elif cmd == 0x140084:  # poll with both descriptors
+            assert (first, n, desc, data) == (2, 150, 24 << 14 | 2, words[6])
+            assert struct.unpack("<6I", m.read(data, 24)) == (10, 1, 0, 11, 1, 0)
+            assert select.select([udp], [], [], 1)[0]
+            m.word(data + 20, 1)
+            result = 1
+        elif cmd == 0x80102:  # recvfrom
+            assert first == 11 and n == 23 and words[3:6] == (4, 28, 0x20)
+            assert desc == n << 14 | 2 and addr_desc == 28 << 14 | 2
+            packet, (host, port) = udp.recvfrom(n)
+            m.write(data, packet)
+            m.write(addr, struct.pack("!BBH4s", 8, 2, port, socket.inet_aton(host)))
+            received.append(packet)
+            result = len(packet)
+        else:  # sendto
+            assert cmd == 0xA0106 and first == 11 and n == 22 and words[3:6] == (4, 8, 0x20)
+            assert words[7] == n << 14 | 0x802 and words[9] == 8 << 14 | 0x402
+            size, family, port, ip = struct.unpack("!BBH4s", m.read(words[10], 8))
+            assert (size, family, ip) == (8, 2, socket.inet_aton("127.0.0.1"))
+            reply = m.read(words[8], n)
+            sent.append(reply)
+            result = udp.sendto(reply, ("127.0.0.1", port))
+        m.write(ipc + 4, struct.pack("<II", 0, result))
+
+    m.stub("svcSendSyncRequest", sync)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp, ThreadPoolExecutor(1) as pool:
+        udp.bind(("127.0.0.1", 0))
+        udp.settimeout(1)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            for packet in bad:
+                sender.sendto(packet, udp.getsockname())
+            peers = pool.submit(discover, udp.getsockname()[1], 0.5, "127.0.0.1")
+            m.run("run")
+            assert peers.result(timeout=2) == ["127.0.0.1"]
+    prefix = struct.pack("!BBH", 8, 2, PORT)
+    assert bound == {10: prefix + socket.inet_aton("127.0.0.1"), 11: prefix + bytes(4)}
+    assert received[:-1] == bad
+    assert sent == [b"M3F!\1\0" + received[-1][6:]]
 
 
 class Services:

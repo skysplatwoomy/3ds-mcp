@@ -10,6 +10,43 @@ from three_ds_mcp.actions import State
 from three_ds_mcp.protocol import Link, Op, encrypt
 
 
+def test_directed_discovery_retries_only_the_selected_peer(monkeypatch):
+    from unittest.mock import MagicMock
+
+    peer = ("127.0.0.1", 17483)
+    nonce = bytes(range(16))
+    query = b"M3F?\1\0" + nonce
+    reply = b"M3F!\1\0" + nonce
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    monkeypatch.setattr(socket, "socket", lambda *_: sock)
+    monkeypatch.setattr(secrets, "token_bytes", lambda size: nonce)
+    sock.recvfrom.side_effect = [
+        (reply, ("127.0.0.2", peer[1])),
+        (reply, (peer[0], peer[1] + 1)),
+        (reply[:-1] + b"X", peer),
+        TimeoutError(),
+        (reply, peer),
+    ]
+    assert discover(address=peer[0]) == [peer[0]]
+    assert [call.args for call in sock.sendto.call_args_list] == [(query, peer)] * 2
+    sock.setsockopt.assert_not_called()
+    sock.reset_mock()
+    sock.recvfrom.side_effect = [TimeoutError(), TimeoutError()]
+    assert discover(address=peer[0]) == []
+    assert sock.sendto.call_count == 2
+    sock.reset_mock()
+    sock.recvfrom.side_effect = [
+        (reply, peer),
+        (reply, peer),
+        (reply, ("8.8.8.8", peer[1])),
+        (reply, ("127.0.0.2", peer[1])),
+        TimeoutError(),
+    ]
+    assert discover() == ["127.0.0.1", "127.0.0.2"]
+    sock.sendto.assert_called_once_with(query, ("255.255.255.255", peer[1]))
+
+
 def test_discovery_and_pairing(sim):
     assert discover(sim.port, 0.05, "127.0.0.1") == ["127.0.0.1"]
     with pytest.raises(Error, match="AUTH"):

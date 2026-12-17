@@ -1,6 +1,34 @@
 # Verification record
 
-The current implementation is an experimental build for a New Nintendo 3DS XL. All development checks ran on a Linux PC, with loopback networking and project-local files. No physical console, mounted console SD or user's MCP configuration was used. Hardware validation is [pending](HARDWARE.md) for every supported build profile.
+The current implementation is experimental. The automated suite runs on a Linux PC with loopback networking and temporary files. It does not contact physical hardware or use a live SD card or MCP profile. The separate physical results below cover one console. Full [hardware acceptance](HARDWARE.md) remains open.
+
+## Physical Observer trial
+
+On 17 December 2026 one New Nintendo 3DS XL ran the local 0.1.0 manager with official Luma **13.4** (`b3282131`, INI 3.13), booted from SD. The trial used the build that accepts an already enabled DS-mode override. Match the build by hash. Other builds with the same displayed version may differ.
+
+| Tested artifact | SHA-256 |
+| --- | --- |
+| Manager CIA | `0615fd93850d98f0e0ee14730a6d3f2cdb15c27775d20657decbf7d828040592` |
+| Bundled 13.4 Rosalina CXI | `16ef5ff428974e1b39859943707633e9c644521d6b577ef0fa37b6f69e26fdee` |
+
+The operator installed the CIA with FBI, verified release detection, cancelled the first preview, confirmed setup for Observer, and rebooted to HOME. With the manager closed, the SDK authenticated by explicit IP. The resident reported the expected build and role. A fresh CLI process reused the private profile. The local stdio MCP server advertised only the 12 Observer tools. On HOME and in FBI it returned both PNGs. On HOME the decoded RGB data matched the digests in the same response. FBI menu text was legible on both screens.
+
+Each row is a single read-only checkpoint with status sampled before, during and after the image pair. Capture time includes the request, transfer and PC decoding. These measurements do not establish a streaming rate.
+
+| Physical state | Application identity | Images | Capture time |
+| --- | --- | --- | ---: |
+| HOME after first reboot | None | 400×240 and 320×240 | 599 ms |
+| FBI main menu | Foreground SD application | 400×240 and 320×240 | 328 ms |
+| HOME with FBI suspended | Same SD title and process | 400×240 and 320×240 | 473 ms |
+| HOME after lid close and wake | None, original pairing reused | 400×240 and 320×240 | 674 ms |
+
+One continuous authenticated connection also observed suspended FBI, resume, a second suspension and closure. The process ID stayed the same until the application closed. The operator controlled all transitions. A new connection succeeded after wake. The test did not measure socket behavior during sleep or time to recover Wi-Fi.
+
+The [checkpoint helper](HARDWARE.md#record-a-lifecycle-checkpoint) now distinguishes idle HOME from a suspended SD title and can watch the manual cycle. The original checkpoints and recorded event order passed an offline replay against these checks. The full watch command was exercised with simulated transitions.
+
+**Open issue.** Directed UDP discovery on port 17483 received no reply before or after wake on this LAN. The cause remains unknown. Explicit-IP authentication over TCP worked. Broadcast discovery, address changes and independent Wi-Fi loss still need testing. The later PC retry and [diagnostic option](MANAGER.md#first-use) have only been tested locally.
+
+**Scope.** This run did not exercise remote input, game compatibility, additional titles, AM operations through the resident, save access, service updates, rollback, emergency stop or DS mode. No result transfers to 13.5 or 13.3.3. Private profiles and raw device observations stay outside the repository.
 
 ## Reproduce
 
@@ -19,19 +47,19 @@ make lint
 (cd build/console && sha256sum -c SHA256SUMS)
 ```
 
-## Evidence
+## Automated evidence
 
 | Check | Observed locally | What remains open |
 | --- | --- | --- |
-| Build and release selection | Official 13.5, 13.4 and 13.3.3 sources and binary profiles, independently built CXIs, strict size and descriptor checks, decoded image versus linked ELF, exact module bytes in one CIA | Boot, service availability, RAM and stack under load on a New 3DS XL |
-| Manager | Host C filesystem tests of installation, repeated updates, config preservation, conflicts, recovery, mismatches and rollback. CPU tests of the actual ARM selector and menu dispatch, including key hiding on sleep and suspend | FBI installation, display, APT, RNG, FAT durability and physical power transitions |
-| ARM11 | Unicorn ARM11 MPCore runs functions from each final linked ELF. Calls to OS services are intercepted and device registers and framebuffer bytes supplied explicitly. Tests include firmware gates, manager exclusion, HID mapping and HOME, status, capture formats, packing, AM/FS/PM argument checks, rollback guards, crypto, network rebinds, hb:ldr command buffers, save traversal, commit and failure paths | Real IPC results, scheduler behavior, display coherence, actual HID patching, network and title transitions |
-| Transport | Authenticated C server and Python SDK over loopback, malformed records, tampering, wrong key, role separation, reconnect, interrupted actions, watchdog release and real MCP stdio cancellation | Handheld network stack, contention, sleep and Wi-Fi changes |
+| Build and release selection | Official 13.5, 13.4 and 13.3.3 sources and binary profiles, independently built CXIs, strict size and descriptor checks, decoded image versus linked ELF, exact module bytes in one CIA | Other builds, repeated cold boots, RAM and stack under load on a New 3DS XL |
+| Manager | Host C filesystem tests of installation, repeated updates, config preservation, conflicts, recovery, mismatches and rollback. CPU tests of the actual ARM selector and menu dispatch, including key hiding on sleep and suspend | APT during key display, RNG failures, FAT durability, interruption and recovery |
+| ARM11 | Unicorn ARM11 MPCore runs functions from each final linked ELF. Calls to OS services are intercepted and device registers and framebuffer bytes supplied explicitly. Tests include firmware gates, manager exclusion, HID mapping and HOME, status, capture formats, packing, AM/FS/PM argument checks, rollback guards, crypto, network rebinds, hb:ldr command buffers, save traversal, commit and failure paths | AM and save IPC, scheduler behavior, display coherence across games, actual HID patching and additional title transitions |
+| Transport | Authenticated C server and Python SDK over loopback, malformed records, tampering, wrong key, role separation, reconnect, interrupted actions, watchdog release and real MCP stdio cancellation. Each linked ARM worker answered SDK discovery and ignored malformed datagrams with a simulated SOC service on loopback. | Hardware UDP discovery, contention, held-input recovery and independent Wi-Fi changes |
 | Applications | Simulated AM and archives, native C checks, CLI, Python and MCP. Existing and newly installed titles, non-project IDs, adoption, save-bearing and save-free packages, rejected mutations, wrong identities and versions, protected archives and backup verification | Actual AM overwrite and user deletion, access to saves, secure-value queries, APT and hb:ldr on hardware |
 | Development | Host C SDK under the simulator, linked ARM sample with injected libctru HID values, pause/step/watchdog behavior, timed sampling, intentional test failure, artifacts, crash fixture and local symbol lookup against the built ARM ELF | Physical SD timing, real crash reports, exact ELF provenance and hardware performance |
 | Setup | Linux private venv install/update and temporary JSON/TOML registrations. PowerShell parser check under Linux. Host dependency resolution with binary wheels for Python 3.10 and 3.14 on Windows x64 and both Mac architectures | Native Windows installation, DPAPI, macOS installation and live third-party client registration |
 
-The suite has exercised 199 tests including 93 selected ARM test cases. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
+The full local run passed 219 tests, including 96 ARM cases, with no skips. The ARM tests execute the project's compiled functions with simulated peripherals. The C simulator uses a real socket and the same common protocol, scheduling, storage, CIA and save logic. Its images, application metadata and OS behavior are synthetic. The reported counts concern one local environment and change as tests are added. See [the compatibility matrix](COMPATIBILITY.md#release-matrix) for release-specific measurements.
 
 The Linux sanitizer pass uses GCC undefined behavior, strict bounds and object-size instrumentation. AddressSanitizer was unavailable on the development host. The ASan runtime failed before main even in a minimal control program with the host's preloaded libraries. No system loader changes were made. No ASan coverage is claimed.
 

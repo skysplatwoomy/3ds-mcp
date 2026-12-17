@@ -1,6 +1,6 @@
 # Resident strategy and release matching
 
-**Evidence level** is source inspection, cross-compilation, byte-level checks, POSIX tests and selected ARM execution with simulated system calls. No release has passed a physical boot or hardware acceptance test yet. The supported target for those tests is the New Nintendo 3DS XL, model code 4, booted from the exact official `sdmc:/boot.firm` on SD. Never install a raw CXI by hand.
+All three profiles have source, build, byte-level, POSIX and simulated ARM checks. One **13.4** build also passed a [physical Observer trial](VERIFICATION.md#physical-observer-trial). Full hardware acceptance remains open on every release. The supported target is the New Nintendo 3DS XL, model code 4, booted from the exact official `sdmc:/boot.firm` on SD. Never install a raw CXI by hand.
 
 ## Why Rosalina
 
@@ -11,6 +11,12 @@ In [Luma's FIRM merger](https://github.com/LumaTeam/Luma3DS/blob/v13.5/arm9/sour
 The custom module keeps the overlay, hub, input patches, and hb:ldr integration from that release. A dedicated worker services authenticated connections independently of the title. The integration hooks sleep and termination, polls network availability and stops on local overlay access or manager use. It removes the original remote GDB and InputRedirection listeners and changes the menu. See [the patch generator](../scripts/rosalina.py) and [worker](../console/resident/worker.c). There are no writes to NAND firmware, boot sectors or installed system titles.
 
 This design targets normal native-mode HOME and application changes. Switching to another firmware mode, e.g. TWL or AGB, is outside the service lifecycle. There is no guarantee the device can keep a socket while asleep, during a title transition, or while a title has exclusive control of networking. Recovery means a fresh authenticated connection when the network returns. Inspect the console before repeating any interrupted operation.
+
+### Existing DS-mode override
+
+On the three pinned releases, [the ARM9 loader](https://github.com/LumaTeam/Luma3DS/blob/v13.4/arm9/source/firm.c#L452-L559) constructs a module list for the firmware being started and requests each override by its exact module name. [Native and TWL mode call the merger separately](https://github.com/LumaTeam/Luma3DS/blob/v13.4/arm9/source/firm.c#L640-L688). `TwlBg` belongs to the TWL list, which has a separate 0x600000-byte budget. It does not consume the native 0x80000-byte budget. The build pins the reviewed merge function and checks both calls. Review those assumptions again for any new release.
+
+The manager and offline check accept a single regular `/luma/sysmodules/TwlBg.cxi` (case-insensitive) only when external loading is already enabled. They check the file size for alignment and bounds. They do not read its contents, certify that DS mode works or change the file. A dormant file blocks activation. Removal preserves the external loading switch if another override depends on it. Unknown native overrides and external firmware files remain blockers. The resident service does not run in DS mode.
 
 ## Release matrix
 

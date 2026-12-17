@@ -873,9 +873,8 @@ def test_arm_save_export_restore_and_live_layout_guards(resident):
     assert request(Op.SAVE_RESTORE, command) == 11
 
 
-def test_resident_rebinds_after_network_and_manager_changes(resident):
-    """Run the actual release worker loop with a sequence of OS/network states."""
-    m = resident
+def prepare_worker(m):
+    """Present a matching official SD boot and completed HID initialization."""
     profile = m.profile
     live = {
         0: sum(int(n) << (24 - i * 8) for i, n in enumerate(profile["version"].split("."))),
@@ -887,6 +886,12 @@ def test_resident_rebinds_after_network_and_manager_changes(resident):
     m.stub("svcGetSystemInfo", lambda dst, kind, key, _: m.write(dst, struct.pack("<Q", live[key])))
     m.write(m.symbols["isN3DS"], b"\1")
     m.write(m.symbols["isHidInitialized"], b"\1")
+
+
+def test_resident_rebinds_after_network_and_manager_changes(resident):
+    """Run the actual release worker loop with a sequence of OS/network states."""
+    m = resident
+    prepare_worker(m)
     # Values in network byte order as returned by socGethostid.
     stations = [0, 0, 0, 0, 0x0201A8C0, 0x0301A8C0, 0, 0x0401A8C0, 0x0501A8C0]
     index = -1

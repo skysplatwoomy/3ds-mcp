@@ -1,6 +1,10 @@
 import json
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-from scripts.hardware_acceptance import main
+import pytest
+
+from scripts.hardware_acceptance import check_state, main, watch_cycle
 from three_ds_mcp import Console
 from three_ds_mcp.config import pair
 
@@ -39,11 +43,124 @@ def test_read_only_lifecycle_reports(sim, tmp_path):
     ]
 
 
+def test_home_check_distinguishes_closed_and_suspended(sim, tmp_path):
+    profile = tmp_path / "observer"
+    pair(profile, sim.keys["observer"], "127.0.0.1", sim.port)
+    args = ["--config", str(profile), "--workspace", str(tmp_path), "--release", "simulator"]
+
+    def home(name, title, code):
+        assert main(args + ["--expect", "HOME", "--home-title", title, "--name", name]) == code
+        report = json.loads((tmp_path / "3ds-artifacts" / f"{name}.json").read_text())
+        assert report["expected_home_title"] == title.lower()
+        assert report["checks"]["foreground"]
+        assert report["checks"]["home_title"] == report["matched"] == (code == 0)
+
+    assert main(args + ["--expect", APP, "--home-title", "none", "--name", "conflict"]) == 2
+    assert main(args + ["--expect", "HOME", "--home-title", "bad", "--name", "bad"]) == 2
+    assert not (tmp_path / "3ds-artifacts").exists()
+    home("idle", "none", 0)
+    home("missing", APP, 1)
+    with Console("127.0.0.1", sim.keys["player"], sim.port) as c:
+        c.launch(APP)
+        c.press("HOME")
+    home("suspended", APP.upper(), 0)
+    home("still-open", "none", 1)
+    home("wrong-title", "000400000f73d100", 1)
+    with Console("127.0.0.1", sim.keys["player"], sim.port) as c:
+        c.close_title(APP, APP)
+    home("closed", "none", 0)
+
+
+def test_home_check_rejects_transition_during_capture():
+    state = {"foreground": "HOME", "application_id": APP, "media": "SD", "pid": 7}
+    changed = {**state, "pid": 8}
+    assert not check_state([state, changed, state], "HOME", APP)["consistent_application"]
+    for change in ({"pid": None}, {"application_id": None}, {"media": "cartridge"}):
+        assert not check_state([state, {**state, **change}, state], "HOME", APP)["home_title"]
+        active = {**state, "foreground": "application", **change}
+        assert not check_state([active] * 3, APP)["foreground"]
+
+
+def test_manual_cycle_report(sim, tmp_path, monkeypatch):
+    profile = tmp_path / "observer"
+    pair(profile, sim.keys["observer"], "127.0.0.1", sim.port)
+    args = [
+        "--config",
+        str(profile),
+        "--workspace",
+        str(tmp_path),
+        "--release",
+        "simulator",
+        "--expect",
+        "HOME",
+        "--name",
+        "cycle",
+        "--watch-cycle",
+        "30",
+    ]
+    assert main(args) == 2
+    assert main(args + ["--home-title", "none"]) == 2
+    assert main(args[:-1] + ["301", "--home-title", APP]) == 2
+    with Console("127.0.0.1", sim.keys["player"], sim.port) as c:
+        c.launch(APP)
+        c.press("HOME")
+    # Authenticate and capture on loopback. Supply the operator's later
+    # transitions as status records because the simulator has no physical pad.
+    original = Console.device_status
+    states = iter([None, None, "application", "HOME", "closed"])
+
+    def physical(client):
+        state = original(client)
+        assert client.link.caps["role"] == "observer"
+        phase = next(states)
+        if phase == "closed":
+            state.update(application_id=None, pid=None, media=None)
+        elif phase:
+            state["foreground"] = phase
+        return state
+
+    monkeypatch.setattr(Console, "device_status", physical)
+    assert main(args + ["--home-title", APP]) == 0
+    report = json.loads((tmp_path / "3ds-artifacts" / "cycle.json").read_text())
+    assert report["matched"] and all(report["checks"].values())
+    assert [e["phase"] for e in report["cycle"]["events"]] == [
+        "suspended",
+        "resumed",
+        "suspended",
+        "closed",
+    ]
+    assert report["cycle"]["failure"] is None and report["backend"] == "simulator"
+
+
+@pytest.mark.parametrize(
+    "change, failure",
+    [
+        ({"pid": 14}, "application_changed"),
+        ({"application_id": "000400000f73d100"}, "application_changed"),
+        ({"media": "cartridge"}, "application_changed"),
+        ({"application_id": None, "media": None, "pid": None}, "out_of_order"),
+        ({"application_id": None}, "inconsistent_close"),
+        ({"foreground": "applet"}, "timeout"),
+        ({"foreground": "application"}, "reconnected"),
+    ],
+)
+def test_cycle_stops_on_missing_or_wrong_transition(monkeypatch, change, failure):
+    suspended = {"foreground": "HOME", "application_id": APP, "media": "SD", "pid": 7}
+    link = SimpleNamespace(generation=1)
+    clock = Mock()
+    clock.monotonic.side_effect = iter(range(20))
+    monkeypatch.setattr("scripts.hardware_acceptance.time", clock)
+
+    def status():
+        if failure == "reconnected":
+            link.generation += 1
+        return {**suspended, **change}
+
+    client = SimpleNamespace(device_status=status, link=link)
+    assert watch_cycle(client, suspended, 5)["failure"] == failure
+
+
 def test_controller_exercise_limits_and_cleanup(sim, tmp_path):
-    from unittest.mock import Mock
-
-    import pytest
-
     from examples.controller import SAMPLE, exercise
     from examples.controller import main as controller
 

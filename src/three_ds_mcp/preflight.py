@@ -106,7 +106,18 @@ def preflight(root: Path) -> dict:
                 blockers.append(
                     "Interrupted write detected. Use manager recovery before installation."
                 )
-            if directory == modules and name.endswith(".cxi") and name != "rosalina.cxi":
+            if directory == modules and name == "twlbg.cxi":
+                # Metadata only. Physical boot compatibility of a DS override
+                # is outside this check. Never enable a dormant override.
+                if "twlbg" in checks or is_link(entry) or not entry.is_file():
+                    blockers.append("Ambiguous or invalid TwlBg.cxi entry.")
+                elif not checks.get("external_modules_enabled"):
+                    blockers.append("Refusing to activate a dormant TwlBg.cxi.")
+                elif not (0xC00 < (size := entry.stat().st_size) <= 0x600000) or size % 512:
+                    blockers.append("Unexpected TwlBg.cxi size.")
+                else:
+                    checks["twlbg"] = "Existing DS-mode override. Leave unchanged."
+            elif directory == modules and name.endswith(".cxi") and name != "rosalina.cxi":
                 blockers.append(f"External module detected at luma/sysmodules/{entry.name}")
     module = _file(root, "luma/sysmodules/rosalina.cxi", 1 << 20)
     owner = _file(root, "luma/3ds-mcp/owner.bin", 4096)

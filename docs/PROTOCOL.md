@@ -6,6 +6,7 @@ MCP runs over stdio on the PC. The console speaks the smaller binary protocol he
 
 - Use IPv4 UDP and TCP on port 17483. A simulator can select a different port. One operator session occupies the service at a time. Discovery can be unavailable while the service is busy.
 - Optional UDP broadcast or directed probe is `M3F?\x01\x00` plus 16 random bytes. A matching `M3F!\x01\x00` echoes those bytes. There is no other information in a reply. The address is a hint. Authenticate before trusting anything.
+- The PC broadcasts once and collects private addresses until the deadline. For a specific IP it accepts only the requested address and port, returns on the first matching response, and retries once halfway through the same timeout using the original challenge. Only discovery packets are retried. A missing UDP echo does not rule out a working TCP connection.
 - The user creates or displays a role key in the physical manager. The PC accepts the 32 hex digits privately and saves a profile only after authentication. An all-zero key disables a role. The key is 16 **random bytes**, never a PIN or password. See [security](SECURITY.md).
 
 ## TCP connection

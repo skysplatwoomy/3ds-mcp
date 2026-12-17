@@ -63,6 +63,11 @@ def parse_args():
         "--offline", action="store_true", help="check PC dependencies only with doctor"
     )
     parser.add_argument(
+        "--check-discovery",
+        action="store_true",
+        help="with online doctor, test directed UDP after closing the authenticated session",
+    )
+    parser.add_argument(
         "--replace", action="store_true", help="replace an existing pairing after authentication"
     )
     parser.add_argument(
@@ -130,6 +135,19 @@ def doctor(args):
                 "hash": frame.digest(),
                 "transfer": frame.status["transfer"],
             }
+        # The resident services UDP only while it has no active TCP session.
+        if args.check_discovery:
+            try:
+                found = discover(c.link.port, address=c.link.host)
+                status = "reply" if c.link.host in found else "no_reply"
+            except OSError:
+                status = "socket_error"
+            result["directed_udp"] = {"status": status}
+            if status != "reply":
+                result["directed_udp"]["advice"] = (
+                    "Authenticated TCP worked. Reuse this profile and pass --ip ADDRESS "
+                    "if the console address changes."
+                )
     return result
 
 
@@ -152,6 +170,8 @@ def simulate(args):
 
 def run(args):
     cmd = args.command
+    if args.check_discovery and (cmd != "doctor" or args.offline):
+        raise ValueError("--check-discovery requires online doctor")
     if args.sim_binary and cmd != "simulate":
         raise ValueError("Use --sim-binary only with simulate")
     if cmd in ("pair", "doctor", "discover", "entry", "simulate", "session") and args.args:

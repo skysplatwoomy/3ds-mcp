@@ -1,12 +1,13 @@
 # Hardware acceptance on a New Nintendo 3DS XL
 
-**Pending on every release.** No console was accessed during development. The following is a physical operator checklist for a future authorized run. A successful build, simulated deployment or CPU test does not satisfy any item. Do not use valuable applications or saves as test fixtures.
+**Full acceptance is pending on every release.** The [13.4 Observer trial](VERIFICATION.md#physical-observer-trial) records individual results. Use a fresh copy of this checklist for each authorized run. An SD file check or a CIA transfer alone does not verify installation or boot. A successful build, simulated deployment or CPU test does not satisfy any item. Do not use valuable applications or saves as test fixtures.
 
 ## Prepare a recoverable trial
 
 - [ ] Have a known-good, tested spare SD copy, a reader, charged battery, reliable power, a trusted private Wi-Fi network and a PC with the matching tool version. Retain a separate off-device backup. Verify that the operator can boot the original setup with no managed module.
 - [ ] Record the model, region, OS, exact Luma release, launch path and local build checksums. Use the [matrix](COMPATIBILITY.md#release-matrix). Complete each release's acceptance independently. **Never change the Luma version with the module installed.**
 - [ ] Check `3ds-mcp check_sd PATH_TO_COPY` first. Inspect other external FIRMs/modules and config manually. Stop for any unexplained override, collision or incompatible boot. Verify the manager ID `000400000f73d000`, sample ID `000400000f73d100` and archive ID `000400000e735a00` are unused before installing any of them. Do not overwrite a user title with an example.
+- [ ] If a trusted DS-mode `TwlBg.cxi` is already enabled, record its checksum and the original external loading setting. Check both again after setup and removal. Verify DS mode and the return to native HOME independently. Never activate a dormant override just to pass a check.
 - [ ] Keep the [power-off recovery procedure](MANAGER.md#recovery) accessible independently of the console. Do not remove SD while powered or interrupt a file write. Do not test deliberate corruption or a mismatched KIP on a handheld.
 
 ## Install and boot
@@ -19,16 +20,30 @@
 
 ## Record a lifecycle checkpoint
 
-[The read-only helper](../scripts/hardware_acceptance.py) authenticates with the specified profile, checks the selected release, reads status before and after a native image pair, and compares the foreground to the operator's expectation. It does not send input, change apps, reboot, update the SD or retain screen pixels. Each report includes title IDs, state, hashes and timings. Keep it private. A report describes a single checkpoint. The operator verifies the physical transition and that the images match the screens.
+[The read-only helper](../scripts/hardware_acceptance.py) authenticates with the specified profile, checks the selected release, reads status before and after a native image pair, and compares the foreground to the operator's expectation. It does not send input, change apps, reboot, update the SD or retain screen pixels. Each report includes title IDs, state, hashes and timings. Keep it private. The operator verifies the physical transition and that the images match the screens.
 
 ```sh
-# Set PROFILE to an explicit private pairing file. Use the actual official release.
-.venv/bin/python scripts/hardware_acceptance.py --config "$PROFILE" --release 13.5 --expect HOME --name cold-boot
-.venv/bin/python scripts/hardware_acceptance.py --config "$PROFILE" --release 13.5 --expect 000400000f73d100 --name in-sample
-.venv/bin/python scripts/hardware_acceptance.py --config "$PROFILE" --release 13.5 --expect HOME --name suspended
+# Set PROFILE to the private pairing and WORKSPACE to a private directory outside the checkout.
+# Substitute the exact installed release and disposable SD title ID.
+record_3ds_checkpoint() {
+    .venv/bin/python scripts/hardware_acceptance.py --config "$PROFILE" \
+        --workspace "$WORKSPACE" --release 13.4 "$@"
+}
+record_3ds_checkpoint --expect HOME --home-title none --name cold-boot
+# Physically open the sample.
+record_3ds_checkpoint --expect 000400000f73d100 --name in-sample
+# Tap HOME without closing it.
+record_3ds_checkpoint --expect HOME --home-title 000400000f73d100 --name suspended
+# Follow the prompts to resume, press HOME again, then close the sample.
+record_3ds_checkpoint --expect HOME --home-title 000400000f73d100 --watch-cycle 120 --name cycle
+record_3ds_checkpoint --expect HOME --home-title none --name closed
 ```
 
-Use unique names. Exit code 0 indicates the observed backend, release, image sizes and foreground matched. Exit code 1 records an inconsistent state. Exit code 2 indicates an input, connection, release or file error. Only a loopback profile with `--release simulator` can produce a simulator report. A supplied backend label is not remote attestation.
+Use unique names. Without `--home-title`, HOME accepts either an idle menu or a suspended title. Every check requires the title, medium and process ID to agree before, during and after the capture. Use `--home-title none` after wake on an idle menu and a specific SD title ID when expecting it to remain suspended.
+
+The optional `--watch-cycle SECONDS` begins after a successful suspended checkpoint. Wait for each prompt before acting on the device. It polls status about twice a second on the same connection, without further screen capture. The cycle must complete within the selected window (1–300 seconds). A reconnect, process replacement, unexpected title or out-of-order transition fails the check. An interrupted connection can end the command with an error before a report is written.
+
+Exit code 0 indicates the observed backend, release, image sizes and requested state matched. Exit code 1 records an inconsistent state. Exit code 2 indicates an input, connection, release or file error. Only a loopback profile with `--release simulator` can produce a simulator report. A supplied backend label is not remote attestation.
 
 | Physical step | Pass condition |
 | --- | --- |

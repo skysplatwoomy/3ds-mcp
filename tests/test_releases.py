@@ -134,6 +134,55 @@ def test_offline_sd_check(tmp_path, profile):
     assert preflight(tmp_path)["matched"] is None
 
 
+@pytest.mark.parametrize("profile", PROFILES, ids=lambda p: p["version"])
+@pytest.mark.usefixtures("selection_binary")
+def test_twlbg_preflight_and_installer_match(tmp_path, profile):
+    from three_ds_mcp.preflight import preflight
+
+    (tmp_path / ".test-only").touch()
+    (tmp_path / "boot.firm").write_bytes(boot(profile))
+    private = tmp_path / "luma/3ds-mcp"
+    private.mkdir(parents=True)
+    (private / "peers.bin").write_bytes(bytes(range(64)))
+    config = private.parent / "config.ini"
+    modules = private.parent / "sysmodules"
+    modules.mkdir()
+    payload = f"rosalina-{profile['version']}.cxi"
+    (tmp_path / payload).write_bytes((BUILD / "manager-romfs" / payload).read_bytes())
+    twl = modules / "tWlBg.CXI"
+    native = modules / "rosalina.cxi"
+
+    def blocked():
+        assert preflight(tmp_path)["blockers"]
+        run(tmp_path, profile, "install", 6)
+        assert not native.exists() and not (private / "owner.bin").exists()
+
+    config.write_text(settings(profile))
+    twl.write_bytes(bytes(8192))
+    blocked()
+    enabled = settings(profile).replace("modules = 0", "modules = 1")
+    config.write_text(enabled)
+    for size in (0, 0xC00, 0x1001, 0x600200):
+        with twl.open("wb") as file:
+            file.truncate(size)
+        blocked()
+    twl.unlink()
+    twl.mkdir()
+    blocked()
+    twl.rmdir()
+    twl.write_bytes(bytes(0x140000))
+    for conflict in (modules / "TwlBg2.cxi", modules / "loader.CXI", private.parent / "twl.firm"):
+        conflict.touch()
+        blocked()
+        conflict.unlink()
+    checks = preflight(tmp_path)
+    assert not checks["blockers"] and "DS-mode" in checks["twlbg"]
+    run(tmp_path, profile, "install")
+    assert config.read_text() == enabled and twl.read_bytes() == bytes(0x140000)
+    assert native.read_bytes() == (tmp_path / payload).read_bytes()
+    assert not preflight(tmp_path)["blockers"]
+
+
 def test_manager_embeds_exact_executables():
     if not (BUILD / "console/3ds-mcp.cia").exists():
         pytest.skip("Run make console for the CIA and ELF comparisons")

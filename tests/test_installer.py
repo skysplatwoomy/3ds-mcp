@@ -76,6 +76,47 @@ def test_install_update_rollback_uninstall(sd):
     assert not peers.exists() and not module.exists()
 
 
+def test_existing_twlbg_survives_every_operation(sd):
+    run, cfg, peers, module, payload = sd
+    external = INI.replace(b" = 0 ;", b" = 1 ;")
+    cfg.write_bytes(external)
+    twl = module.with_name("TwlBg.cxi")
+    original = b"unmanaged DS mode data".ljust(8192, b"!")
+    twl.write_bytes(original)
+    before = twl.stat()
+    run("install")
+    assert module.read_bytes() == image(1)
+    payload(image(2))
+    run("install")
+    assert module.read_bytes() == image(2)
+    run("rollback")
+    assert module.read_bytes() == image(1)
+    run("resume")
+    module.rename(module.with_name(module.name + ".m3old"))
+    run("recover")
+    assert module.read_bytes() == image(1)
+    run("resume")
+    run("uninstall")
+    assert not module.exists() and not peers.exists()
+    assert cfg.read_bytes() == external
+    assert twl.read_bytes() == original
+    assert (twl.stat().st_ino, twl.stat().st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+
+
+def test_never_activate_dormant_twlbg_or_disable_a_later_one(sd):
+    run, cfg, peers, module, _ = sd
+    twl = module.with_name("TwlBg.cxi")
+    twl.write_bytes(bytes(8192))
+    run("install", 6)
+    assert cfg.read_bytes() == INI and not module.exists()
+    assert not (peers.parent / "owner.bin").exists()
+    twl.unlink()
+    run("install")
+    twl.write_bytes(bytes(8192))
+    run("uninstall")
+    assert b" = 1 ;" in cfg.read_bytes() and twl.read_bytes() == bytes(8192)
+
+
 def test_refuse_unknown_and_misconfigured(sd):
     run, cfg, peers, module, payload = sd
     peers.write_bytes(bytes(64))

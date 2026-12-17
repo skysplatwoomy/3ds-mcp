@@ -5,9 +5,9 @@ The only manager installation artifact is `build/console/3ds-mcp.cia` (title ID 
 ## Before installation
 
 - Use your own New Nintendo 3DS XL with a supported, official SD build launched from `sdmc:/boot.firm`. Check [compatibility](COMPATIBILITY.md). Ensure the manager title ID is unoccupied or already belongs to your earlier manager. Avoid an unrelated title collision in FBI.
-- Copy the SD contents, including `boot.firm` and `luma/config.ini`, to independent storage. Keep independent application backups and a working SD reader. This is a hardware-unverified development build. Use a spare SD copy and disposable data first.
+- Copy the SD contents, including `boot.firm` and `luma/config.ini`, to independent storage. Keep independent application backups and a working SD reader. [Physical testing](VERIFICATION.md#physical-observer-trial) covers part of one 13.4 build. Use a spare SD copy and disposable data first.
 - Optional offline check on a PC copy – `3ds-mcp check_sd /path/to/sd-copy`. Exit code 2 means missing prerequisites, unrecognized boot or a blocker. It checks a bounded set of files and SD metadata, including possible existing overrides. It never reads `peers.bin`. Use the physical manager to check the running model, actual launch path, commit, configuration and packaged payload.
-- The external FIRM and modules flag has wider impact than a single file. The installer refuses the known external FIRM filenames, any other external CXI and a Rosalina override with unknown ownership. Resolve those conflicts independently. Do not delete an unrelated override to force installation.
+- The external FIRM and modules flag has wider impact than a single file. The installer refuses the known external FIRM filenames, a Rosalina override with unknown ownership and other external CXIs except for an [already enabled DS-mode `TwlBg.cxi`](COMPATIBILITY.md#existing-ds-mode-override). Leave that file in place. If external loading is off and a DS override is present, the manager refuses to turn it on. Resolve those conflicts independently. Do not delete an unrelated override to force installation.
 - Confirm the CIA's SHA-256 against the local build report or a trusted independent channel. The installer is a homebrew build. No upstream signature certifies this modification.
 
 ## First use
@@ -16,7 +16,9 @@ The only manager installation artifact is `build/console/3ds-mcp.cia` (title ID 
 2. Left/right selects Observer, Player (initial default), Developer or Admin. Press A for install/update/enable. Read the preview, release the buttons, then confirm with A or cancel with B. A first install creates a random slot key. An existing slot is retained.
 3. Record the key privately. Use B to hide it. It also hides after 60 seconds of active use. The manager deliberately pauses the network service. Press SELECT and confirm to reboot. Verify normal HOME behavior before connecting.
 4. With the manager closed, run `3ds-mcp pair` to discover a unique candidate, or `3ds-mcp pair --ip YOUR_PRIVATE_IP`. Enter the key in the terminal prompt. Check `3ds-mcp doctor`. Pairing records the authenticated role and backend. For other roles select a different `--config PATH` and pair its corresponding key.
-5. Discovery uses local UDP broadcast on port 17483. An active session, Wi-Fi client isolation or broadcast filtering can prevent discovery. TCP 17483 is required. If the saved address changes, use `--ip ADDRESS` on the PC. Automatically discovered profiles can rediscover after a failed connection. Closing and reopening the manager refreshes its displayed IP.
+5. Discovery uses local UDP broadcast on port 17483. An active session, Wi-Fi client isolation or broadcast filtering can prevent discovery. In the 13.4 trial, directed UDP queries timed out while authenticated TCP on port 17483 worked. If discovery finds no console, use the displayed address with `pair --ip ADDRESS`. For an existing pairing, use `doctor --ip ADDRESS` with the same profile. Closing and reopening the manager refreshes its displayed IP. Exit the manager before connecting.
+
+To check a specific console, run `3ds-mcp doctor --check-discovery --ip ADDRESS` with the appropriate `--config`. The PC checks the authenticated session and both screens first. It closes the session before sending a directed UDP probe. The `directed_udp.status` field reports `reply`, `no_reply` or `socket_error`. The latter two leave successful TCP results intact. The check does not rewrite the pairing or test broadcast reachability.
 
 ## Physical controls
 

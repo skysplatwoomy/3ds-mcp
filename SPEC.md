@@ -4,7 +4,7 @@
 
 Operate an owner's New Nintendo 3DS XL on a private LAN. Give an agent feedback at the level of displays, input and managed application state. Keep compilation on a PC. Preserve physical control, recovery and a bounded file namespace. Separate the LAN protocol from MCP so another client can use the device without running an agent framework.
 
-The v1 target is an official SD-booted Luma release with its default module set. The implementation is experimental. See [verification](docs/VERIFICATION.md) for tested boundaries and [hardware acceptance](docs/HARDWARE.md) for the pending device tests.
+The v1 target is an official SD-booted Luma release with its default native module set. An [existing DS-mode override](docs/COMPATIBILITY.md#existing-ds-mode-override) can remain in place when already enabled. The implementation is experimental. See [verification](docs/VERIFICATION.md) for tested boundaries and [hardware acceptance](docs/HARDWARE.md) for the pending device tests.
 
 ## Processes and lifecycle
 
@@ -17,7 +17,7 @@ The v1 target is an official SD-booted Luma release with its default module set.
 | Simulator | Use the same C engine with loopback sockets, a temporary directory, synthetic screens, title metadata and simulated saves. |
 | Optional SDK | Homebrew cooperatively publishes logs, timings, state and test results, and handles a short list of control commands. |
 
-The worker checks the Luma ABI at entry. When enabled with at least one role, it waits for services, obtains the current address and binds. It closes on sleep, network change, a local overlay, the manager becoming current, shutdown or a physical stop. A subsequent eligible iteration reloads role keys and rebinds. The hard stop is latched until reboot. A session or a held input never survives a new authenticated connection. The intended lifecycle across HOME, title changes and network loss needs validation on the device. DS/DSi and GBA modes reload firmware and are outside this contract.
+The worker checks the Luma ABI at entry. When enabled with at least one role, it waits for services, obtains the current address and binds. It closes on sleep, network change, a local overlay, the manager becoming current, shutdown or a physical stop. A subsequent eligible iteration reloads role keys and rebinds. The hard stop is latched until reboot. A session or a held input never survives a new authenticated connection. A [13.4 Observer trial](docs/VERIFICATION.md#physical-observer-trial) covered HOME, a homebrew title and reconnecting after wake. Network loss, held input and other titles need separate hardware tests. DS/DSi and GBA modes reload firmware and are outside this contract.
 
 ## Client contract
 

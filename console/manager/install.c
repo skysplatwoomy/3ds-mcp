@@ -176,7 +176,10 @@ Outcome m3_prepare(void) {
     return SUCCESS;
 }
 
-static bool clear_external(void) {
+// ARM9 looks up TwlBg by name only in TWL_FIRM's separate module list.
+// Preserve an existing DS-mode setup. Never activate it, change its flag
+// during removal, or open the file as a native module.
+static bool compatible_external(bool allow_existing_twlbg) {
     const char *const firm[] = {SD "/luma/native.firm", SD "/luma/twl.firm", SD "/luma/agb.firm",
                                 SD "/luma/safe.firm", SD "/luma/sysupdater.firm"};
     for (unsigned i = 0; i < sizeof firm / sizeof firm[0]; i++)
@@ -185,19 +188,33 @@ static bool clear_external(void) {
     DIR *d = opendir(SYSMODS);
     if (!d)
         return false;
-    bool ok = true;
+    bool ok = true, found_twlbg = false;
     struct dirent *e;
-    errno = 0;
-    while ((e = readdir(d))) {
+    for (;;) {
+        errno = 0;
+        e = readdir(d);
+        if (!e) {
+            ok = errno == 0;
+            break;
+        }
         size_t length = strlen(e->d_name);
-        if (length >= 4 && !strcasecmp(e->d_name + length - 4, ".cxi") &&
-            strcasecmp(e->d_name, "rosalina.cxi")) {
+        if (length < 4 || strcasecmp(e->d_name + length - 4, ".cxi") ||
+            !strcasecmp(e->d_name, "rosalina.cxi"))
+            continue;
+        if (!allow_existing_twlbg || found_twlbg || strcasecmp(e->d_name, "TwlBg.cxi")) {
+            ok = false;
+            break;
+        }
+        found_twlbg = true;
+        char path[sizeof(SYSMODS "/TwlBg.cxi")];
+        suffix(path, SYSMODS "/", e->d_name);
+        struct stat st;
+        if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0xc00 ||
+            st.st_size > 0x600000 || st.st_size % 512) {
             ok = false;
             break;
         }
     }
-    if (errno)
-        ok = false;
     return !closedir(d) && ok;
 }
 
@@ -298,12 +315,12 @@ Outcome m3_enable(const Release *profile) {
         return IO_FAILURE;
     if (pending_setup())
         return RECOVERY_REQUIRED;
-    if (!clear_external())
-        return OTHER_EXTERNAL;
     size_t len;
     int flag = config(CONFIG, &len, profile->format);
     if (flag < 0)
         return BAD_CONFIG;
+    if (!compatible_external(ini[flag] == '1'))
+        return OTHER_EXTERNAL;
     size_t length = validated(source, digest);
     if (!length || length > profile->limit)
         return INVALID_PAYLOAD;
@@ -328,6 +345,8 @@ Outcome m3_enable(const Release *profile) {
         flag = config(CONFIG, &len, profile->format);
         if (flag < 0)
             return BAD_CONFIG;
+        if (!compatible_external(ini[flag] == '1'))
+            return OTHER_EXTERNAL;
     } else if (!m3_save(INITIAL, ini, len))
         return IO_FAILURE;
     memcpy(owner.current, digest, 32);
@@ -384,7 +403,7 @@ Outcome m3_uninstall(bool forget) {
     if (i < 0)
         return BAD_CONFIG;
     // Preserve subsequently installed external modules and unrelated settings.
-    if (original == '0' && ini[i] == '1' && clear_external()) {
+    if (original == '0' && ini[i] == '1' && compatible_external(false)) {
         ini[i] = '0';
         if (!m3_save(CONFIG, ini, n))
             return IO_FAILURE;
@@ -405,11 +424,12 @@ Outcome m3_rollback(const Release *profile) {
         return NO_ROLLBACK;
     if (owner.format != profile->format || crypto_verify32(owner.boot, profile->boot))
         return CROSS_RELEASE;
-    if (!clear_external())
-        return OTHER_EXTERNAL;
     size_t cfgsize;
-    if (config(CONFIG, &cfgsize, profile->format) < 0)
+    int flag = config(CONFIG, &cfgsize, profile->format);
+    if (flag < 0)
         return BAD_CONFIG;
+    if (!compatible_external(ini[flag] == '1'))
+        return OTHER_EXTERNAL;
     if (m3_disable())
         return IO_FAILURE;
     size_t n = validated(PREVIOUS, NULL);
@@ -428,12 +448,12 @@ Outcome m3_resume(const Release *profile) {
         return CROSS_RELEASE;
     if (pending_setup())
         return RECOVERY_REQUIRED;
-    if (!clear_external())
-        return OTHER_EXTERNAL;
     size_t size;
     int flag = config(CONFIG, &size, profile->format);
     if (flag < 0 || ini[flag] != '1')
         return BAD_CONFIG;
+    if (!compatible_external(true))
+        return OTHER_EXTERNAL;
     size = validated(MOD, NULL);
     if (!size || size > profile->limit)
         return INVALID_PAYLOAD;
@@ -506,7 +526,9 @@ Outcome m3_recover(const Release *profile) {
                     size_t size = validated(old, NULL);
                     if (!size || size > profile->limit)
                         return INVALID_PAYLOAD;
-                    if (!clear_external())
+                    size_t config_size;
+                    int flag = config(CONFIG, &config_size, profile->format);
+                    if (!compatible_external(flag >= 0 && ini[flag] == '1'))
                         return OTHER_EXTERNAL;
                 }
                 if (!strcmp(path, CONFIG) || !strcmp(path, INITIAL)) {
